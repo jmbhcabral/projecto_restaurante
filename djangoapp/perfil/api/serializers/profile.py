@@ -34,14 +34,21 @@ class UserMePatchSerializer(serializers.ModelSerializer):
 
 class PerfilSerializer(serializers.ModelSerializer):
     nif_masked = serializers.SerializerMethodField(read_only=True)
+    qr_code_url = serializers.SerializerMethodField(read_only=True)
+    print(f"qr_code_url: {qr_code_url}")
 
     class Meta:
         model = Perfil
         fields = (
             "data_nascimento",
             "telemovel",
-            "nif_masked",          # output only
-            "nif",                 # input allowed (we will pop in representation)
+
+            "nif_masked",
+            "nif",  # input only (removed in representation)
+
+            # ✅ expose QR as URL only
+            "qr_code_url",
+
             "onboarding_required_completed",
             "onboarding_optional_completed",
             "phone_verified",
@@ -55,6 +62,7 @@ class PerfilSerializer(serializers.ModelSerializer):
             "tipo_fidelidade_id",
         )
         read_only_fields = (
+            "qr_code_url",
             "onboarding_required_completed",
             "onboarding_optional_completed",
             "phone_verified",
@@ -65,6 +73,23 @@ class PerfilSerializer(serializers.ModelSerializer):
             "numero_cliente",
             "tipo_fidelidade_id",
         )
+
+    def get_qr_code_url(self, obj: Perfil) -> str | None:
+        # English comment: expose only a URL, never allow editing QR code.
+        request = self.context.get("request")
+        f = getattr(obj, "qr_code", None)
+        if not f:
+            return None
+
+        try:
+            url = f.url  # works if ImageField/FileField
+        except Exception:
+            return None
+
+        if request is None:
+            return url
+
+        return request.build_absolute_uri(url)
 
     def get_nif_masked(self, obj: Perfil) -> str | None:
         nif = (obj.nif or "").strip()
