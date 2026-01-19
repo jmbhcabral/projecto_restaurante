@@ -1,6 +1,7 @@
 # djangoapp/perfil/api/serializers/profile.py
 from __future__ import annotations
 
+from datetime import date
 from typing import Any
 
 from django.contrib.auth import get_user_model
@@ -35,7 +36,6 @@ class UserMePatchSerializer(serializers.ModelSerializer):
 class PerfilSerializer(serializers.ModelSerializer):
     nif_masked = serializers.SerializerMethodField(read_only=True)
     qr_code_url = serializers.SerializerMethodField(read_only=True)
-    print(f"qr_code_url: {qr_code_url}")
 
     class Meta:
         model = Perfil
@@ -125,9 +125,28 @@ class PerfilSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("O telemóvel tem de ter 9 dígitos.")
         return v
 
+    def validate_data_nascimento(self, value):
+        # allow empty/null if field is optional.
+        if value is None:
+            return value
+
+        today = date.today()
+
+        if value > today:
+            raise serializers.ValidationError("A data de nascimento não pode ser no futuro.")
+
+        age = today.year - value.year - (
+            (today.month, today.day) < (value.month, value.day)
+        )
+
+        if age < 12:
+            raise serializers.ValidationError("Tens de ter pelo menos 12 anos.")
+
+        return value
+
 
 class ProfileMePatchSerializer(serializers.Serializer):
-    # English comment: composite payload { user: {...}, perfil: {...} }
+    # composite payload { user: {...}, perfil: {...} }
     user = UserMePatchSerializer(required=False)
     perfil = PerfilSerializer(required=False)
 

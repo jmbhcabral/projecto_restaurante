@@ -2,7 +2,7 @@
 # djangoapp/perfil/errors.py
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final
 
 
@@ -57,4 +57,5 @@ class DomainError(Exception):
     """
     code: str
     message: str
+    fields: list[str] = field(default_factory=list)
     http_status: int = 400
