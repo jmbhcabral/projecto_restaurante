@@ -198,6 +198,7 @@ REST_FRAMEWORK: dict[str, Any] = {
         "auth_verify": "12/min",  # verify code endpoints
         "auth_login": "10/min",   # login
         "auth_logout": "30/min",  # logout
+        "auth_change_password": "10/min",  # change password
 
     },
 }
