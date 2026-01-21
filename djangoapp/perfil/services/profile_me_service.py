@@ -40,6 +40,7 @@ def _validate_birthdate_change_rule(perfil: Perfil, new_date) -> None:
             raise DomainError(
                 code=CommonErrorCode.BAD_REQUEST,
                 message="A data de nascimento só pode ser alterada após 6 meses.",
+                fields=["data_nascimento"],
                 http_status=400,
             )
 
@@ -52,6 +53,7 @@ def _ensure_phone_unique(perfil: Perfil, phone: str) -> None:
         raise DomainError(
             code=CommonErrorCode.BAD_REQUEST,
             message="Este número de telemóvel já está em uso.",
+            fields=["telemovel"],
             http_status=400,
         )
 
