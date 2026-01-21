@@ -15,6 +15,11 @@ from djangoapp.perfil.api.views import (
     MeApiView,
     PingApiView,
 )
+from djangoapp.perfil.api.views.auth_api import (
+    SignupResendApiView,
+    SignupStartApiView,
+    SignupVerifyApiView,
+)
 from djangoapp.perfil.api.views.onboarding_optional import (
     OnboardingOptionalCompleteApiView,
 )
@@ -107,9 +112,9 @@ urlpatterns: List[Union[URLPattern, URLResolver]] = [
     # path("perfil/onboarding/", views.OnboardingView.as_view(), name="onboarding"),
 
         # New Auth API
-    # path("api/auth/signup/start/", SignupStartApiView.as_view(), name="api_signup_start"),
-    # path("api/auth/signup/verify/", SignupVerifyApiView.as_view(), name="api_signup_verify"),
-    # path("api/auth/signup/resend/", SignupResendApiView.as_view(), name="api_signup_resend"),
+    path("api/auth/signup/start/", SignupStartApiView.as_view(), name="api_signup_start"),
+    path("api/auth/signup/verify/", SignupVerifyApiView.as_view(), name="api_signup_verify"),
+    path("api/auth/signup/resend/", SignupResendApiView.as_view(), name="api_signup_resend"),
     # path("api/auth/login/", LoginApiView.as_view(), name="api_login"),
     # path("api/auth/logout/", LogoutApiView.as_view(), name="api_logout"),
     path("api/auth/password/reset/start/", PasswordResetStartApiView.as_view(), name="api_password_reset_start"),

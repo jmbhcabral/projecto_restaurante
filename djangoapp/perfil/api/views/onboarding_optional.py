@@ -24,6 +24,7 @@ class OnboardingOptionalCompleteApiView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
+
         with transaction.atomic():
             perfil = (
                 Perfil.objects

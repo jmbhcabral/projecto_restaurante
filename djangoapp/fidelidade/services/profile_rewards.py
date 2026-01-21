@@ -27,14 +27,25 @@ def try_award_profile_completed_bonus(perfil_id: int, pontos: Decimal = Decimal(
     Tries to award a one-time bonus when the profile becomes complete.
     Returns True if awarded, False otherwise.
     """
+    # Lock only Perfil (+ usuario is safe because it's not nullable)
     perfil = (
         Perfil.objects
         .select_for_update()
-        .select_related("usuario", "tipo_fidelidade")
+        .select_related("usuario")
+        .only(
+            "id",
+            "usuario__id",
+            "usuario__first_name",
+            "usuario__last_name",
+            "telemovel",
+            "data_nascimento",
+            "tipo_fidelidade_id",
+        )
         .get(id=perfil_id)
     )
 
-    if not perfil.tipo_fidelidade:
+    # Avoid JOIN under FOR UPDATE: use FK id
+    if not perfil.tipo_fidelidade_id:
         return False
 
     if not _is_profile_complete(perfil):
@@ -43,7 +54,7 @@ def try_award_profile_completed_bonus(perfil_id: int, pontos: Decimal = Decimal(
     try:
         MovimentoPontos.objects.create(
             utilizador=perfil.usuario,
-            fidelidade=perfil.tipo_fidelidade,
+            fidelidade_id=perfil.tipo_fidelidade_id,  # no need to load object
             tipo=MovimentoPontos.Tipo.CREDITO,
             status=MovimentoPontos.Status.CONFIRMADO,
             pontos=pontos,
@@ -51,7 +62,6 @@ def try_award_profile_completed_bonus(perfil_id: int, pontos: Decimal = Decimal(
             criado_em=timezone.now(),
         )
         return True
-
     except IntegrityError:
         # UniqueConstraint hit -> already awarded
         return False
