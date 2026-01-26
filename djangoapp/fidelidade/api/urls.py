@@ -1,0 +1,23 @@
+# djangoapp/fidelidade/api/urls.py
+from django.urls import path
+
+from djangoapp.fidelidade.api.views.me import FidelidadeMeSummaryApiView
+from djangoapp.fidelidade.api.views.movements import FidelidadeMeMovementsApiView
+from djangoapp.fidelidade.api.views.staff_purchase import FidelidadeStaffPurchaseApiView
+from djangoapp.fidelidade.api.views.staff_redeem import FidelidadeStaffRedeemApiView
+from djangoapp.fidelidade.api.views.staff_user_lookup import (
+    FidelidadeStaffUserLookupApiView,
+)
+
+app_name = "fidelidade_api"
+
+urlpatterns = [
+    # client-facing API
+    path("me/summary/", FidelidadeMeSummaryApiView.as_view(), name="me_summary"),
+    path("me/movements/", FidelidadeMeMovementsApiView.as_view(), name="me_movements"),
+
+    # admin-facing API
+    path("staff/user-lookup/", FidelidadeStaffUserLookupApiView.as_view(), name="staff_user_lookup"),
+    path("staff/redeem/", FidelidadeStaffRedeemApiView.as_view(), name="staff_redeem"),
+    path("staff/purchase/", FidelidadeStaffPurchaseApiView.as_view(), name="staff_purchase"),
+]
