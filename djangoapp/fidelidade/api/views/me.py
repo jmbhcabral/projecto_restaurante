@@ -17,7 +17,7 @@ from djangoapp.fidelidade.services.ledger_service import get_user_default_fideli
 
 
 class FidelidadeMeSummaryApiView(APIView):
-    print("FidelidadeMeSummaryApiView")
+
     permission_classes = [IsAuthenticated]
 
     def get(self, request):

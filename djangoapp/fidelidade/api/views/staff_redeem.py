@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from rest_framework import status
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from djangoapp.fidelidade.api.serializers.staff_redeem import (
@@ -11,7 +12,7 @@ from djangoapp.fidelidade.api.serializers.staff_redeem import (
 from djangoapp.fidelidade.api.utils import resolve_target_user
 from djangoapp.fidelidade.services.redeem_service import (
     InsufficientPointsError,
-    redeem_points,
+    redeem_points_staff,
 )
 from djangoapp.fidelidade.services.user_lookup_service import UserLookupNotFound
 from djangoapp.perfil.permissions import IsAcessoRestrito
@@ -38,6 +39,8 @@ class FidelidadeStaffRedeemApiView(APIView):
     }
     """
     permission_classes = [IsAcessoRestrito]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "staff_redeem"
 
     def post(self, request):
         ser = StaffRedeemRequestSerializer(data=request.data)
@@ -78,8 +81,9 @@ class FidelidadeStaffRedeemApiView(APIView):
             fidelidade_id = tipo_fidelidade.id
 
         try:
-            movement = redeem_points(
+            movement = redeem_points_staff(
                 utilizador=target_user,
+                executed_by=request.user,
                 fidelidade_id=fidelidade_id,
                 pontos=data["pontos"],
                 code=data.get("code"),

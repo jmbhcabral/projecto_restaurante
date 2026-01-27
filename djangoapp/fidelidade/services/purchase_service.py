@@ -22,6 +22,10 @@ class PurchaseDuplicateError(Exception):
 class PurchaseInvalidQRError(Exception):
     pass
 
+
+class PurchaseInvalidValorCompraError(Exception):
+    pass
+
 class NoFidelidadeError(Exception):
     pass
 
@@ -41,7 +45,14 @@ def _calc_points(valor_compra: Decimal, desconto: int) -> Decimal:
 
 
 @transaction.atomic
-def register_purchase_staff(*, target_user: User, dados: str | None, valor_compra: Decimal | None, fidelidade_id: int | None = None) -> PurchaseResult:
+def register_purchase_staff(
+    *,
+    target_user: User,
+    executed_by: User,  # NEW
+    dados: str | None,
+    valor_compra: Decimal | None,
+    fidelidade_id: int | None = None,
+) -> PurchaseResult:
     # Determine fidelidade
     # fidelidade: Fidelidade
     if fidelidade_id is not None:
@@ -81,7 +92,10 @@ def register_purchase_staff(*, target_user: User, dados: str | None, valor_compr
 
     else:
         # Manual flow
-        compra_val = Decimal(valor_compra)  # already validated
+        if valor_compra is None:
+            raise PurchaseInvalidValorCompraError("Valor da compra em falta.")
+        compra_val = Decimal(valor_compra)
+
         code = f"PURCHASE:MANUAL:{uuid4().hex}"
 
     pontos = _calc_points(compra_val, fidelidade.desconto)
@@ -90,10 +104,12 @@ def register_purchase_staff(*, target_user: User, dados: str | None, valor_compr
         mov = MovimentoPontos.objects.create(
             utilizador=target_user,
             fidelidade=fidelidade,
-            tipo="CREDITO",
-            status="CONFIRMADO",
+            tipo=MovimentoPontos.Tipo.CREDITO,
+            status=MovimentoPontos.Status.CONFIRMADO,
             pontos=pontos,
             code=code,
+            source=MovimentoPontos.Source.STAFF,
+            executed_by=executed_by,
             criado_em=timezone.now(),
         )
     except IntegrityError:

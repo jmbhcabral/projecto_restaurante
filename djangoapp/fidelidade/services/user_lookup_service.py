@@ -31,6 +31,7 @@ def _digits_only(value: str) -> str:
 
 def find_user_by_query(q: str) -> LookupHit:
     raw = (q or "").strip()
+    print(raw)
     if not raw:
         raise UserLookupNotFound("Query vazia.")
 

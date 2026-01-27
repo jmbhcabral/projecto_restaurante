@@ -53,14 +53,17 @@ def try_award_profile_completed_bonus(perfil_id: int, pontos: Decimal = Decimal(
 
     try:
         MovimentoPontos.objects.create(
-            utilizador=perfil.usuario,
-            fidelidade_id=perfil.tipo_fidelidade_id,  # no need to load object
-            tipo=MovimentoPontos.Tipo.CREDITO,
-            status=MovimentoPontos.Status.CONFIRMADO,
-            pontos=pontos,
-            code=PROFILE_COMPLETED_BONUS,
-            criado_em=timezone.now(),
-        )
+        utilizador=perfil.usuario,
+        fidelidade_id=perfil.tipo_fidelidade_id,
+        tipo=MovimentoPontos.Tipo.CREDITO,
+        status=MovimentoPontos.Status.CONFIRMADO,
+        pontos=pontos,
+        code=PROFILE_COMPLETED_BONUS,
+        source=MovimentoPontos.Source.USER,
+        executed_by=None,
+        is_legacy=False,
+        criado_em=timezone.now(),
+    )
         return True
     except IntegrityError:
         # UniqueConstraint hit -> already awarded

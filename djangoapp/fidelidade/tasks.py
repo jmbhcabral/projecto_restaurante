@@ -29,7 +29,7 @@ def expirar_pontos_inativos_task(dias_inatividade=45):
     """
     MovimentoPontos = apps.get_model("fidelidade", "MovimentoPontos")
 
-    user_ids = (
+    user_ids = list(
         MovimentoPontos.objects
         .exclude(utilizador_id=None)
         .values_list("utilizador_id", flat=True)
@@ -37,6 +37,7 @@ def expirar_pontos_inativos_task(dias_inatividade=45):
     )
 
     total_users = len(user_ids)
+    
     expirados = 0
 
     for idx, user_id in enumerate(user_ids, start=1):

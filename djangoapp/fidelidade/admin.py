@@ -3,6 +3,7 @@ from django.contrib import admin
 from djangoapp.fidelidade.models import (
     ComprasFidelidade,
     Fidelidade,
+    FidelidadeAuditRead,
     MovimentoPontos,
     NotificacaoAutomatica,
     OfertasFidelidade,
@@ -77,10 +78,18 @@ class OfertasFidelidadeAdmin(admin.ModelAdmin):
 
 @admin.register(MovimentoPontos)
 class MovimentoPontosAdmin(admin.ModelAdmin):
-    list_display = ('id', 'utilizador', 'fidelidade', 'tipo', 'status', 'pontos', 'criado_em')
-    search_fields = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'criado_em')
-    list_filter = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'criado_em')
-    ordering = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'criado_em')
+    list_display = ('id', 'utilizador', 'fidelidade', 'tipo', 'status', 'pontos', 'source', 'executed_by', 'is_legacy', 'criado_em')
+    search_fields = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'source', 'executed_by', 'is_legacy', 'criado_em')
+    list_filter = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'source', 'executed_by', 'is_legacy', 'criado_em')
+    ordering = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'source', 'executed_by', 'is_legacy', 'criado_em')
+
+
+@admin.register(FidelidadeAuditRead)
+class FidelidadeAuditReadAdmin(admin.ModelAdmin):
+    list_display = ('id', 'actor', 'target_user', 'action', 'ip', 'user_agent', 'query', 'created_at')
+    search_fields = ('id', 'actor__username', 'target_user__username', 'action', 'ip', 'user_agent', 'query', 'created_at')
+    list_filter = ('id', 'actor__username', 'target_user__username', 'action', 'ip', 'user_agent', 'query', 'created_at')
+    ordering = ('id', 'actor__username', 'target_user__username', 'action', 'ip', 'user_agent', 'query', 'created_at')
 
 @admin.register(Perguntas)
 class PerguntasAdmin(admin.ModelAdmin):

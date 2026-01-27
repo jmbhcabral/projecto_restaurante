@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from rest_framework import status
 from rest_framework.response import Response
+from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from djangoapp.fidelidade.api.serializers.staff_purchase import (
@@ -45,6 +46,8 @@ class FidelidadeStaffPurchaseApiView(APIView):
     }
     """
     permission_classes = [IsAcessoRestrito]
+    throttle_classes = [ScopedRateThrottle]
+    throttle_scope = "staff_purchase"
 
     def post(self, request):
         ser = StaffPurchaseRequestSerializer(data=request.data)
@@ -68,6 +71,7 @@ class FidelidadeStaffPurchaseApiView(APIView):
         try:
             result = register_purchase_staff(
                 target_user=target_user,
+                executed_by=request.user,
                 dados=(data.get("dados") or "").strip() or None,
                 valor_compra=data.get("valor_compra"),
                 fidelidade_id=data.get("fidelidade_id"),
@@ -94,11 +98,8 @@ class FidelidadeStaffPurchaseApiView(APIView):
                 title="Compra registada",
                 body=f"Compra registada com sucesso. Adicionou {result.pontos_adicionados} pontos.",
             )
-        except Exception as e:
-            return Response(
-                {"error": {"code": "NO_PUSH_NOTIFICATION_TOKEN", "message": str(e)}},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        except Exception:
+            pass
 
         return Response(
             {

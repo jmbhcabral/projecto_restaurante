@@ -7,7 +7,15 @@ from rest_framework import serializers
 class MovimentoPontosItemSerializer(serializers.Serializer):
     data = serializers.CharField()
     tipo = serializers.CharField()
-    pontos = serializers.CharField()  # because you sometimes prefix with "-"
+    pontos = serializers.CharField()
     cor = serializers.CharField()
     disponivel_amanha = serializers.BooleanField()
     expirado = serializers.BooleanField()
+
+    source = serializers.CharField(required=False, allow_null=True)
+    executed_by = serializers.CharField(required=False, allow_null=True)
+    executed_by_id = serializers.IntegerField(required=False, allow_null=True)
+    is_legacy = serializers.BooleanField(required=False)
+    code = serializers.CharField(required=False, allow_null=True)
+    movement_id = serializers.IntegerField(required=False)
+    fidelidade_id = serializers.IntegerField(required=False)

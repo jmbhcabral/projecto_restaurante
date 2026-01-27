@@ -1,4 +1,4 @@
-# fidelidade/ledger.py
+# djangoapp/fidelidade/ledger.py
 from __future__ import annotations
 
 from datetime import timedelta
@@ -28,23 +28,24 @@ def get_ledger_balance(utilizador, fidelidade=None):
     (CREDITO + AJUSTE) - (DEBITO_RES + DEBITO_EXP)
     """
     MovimentoPontosCls = _get_movimento_model()
+    MovimentoPontos = MovimentoPontosCls
 
     qs = MovimentoPontosCls.objects.filter(
         utilizador=utilizador,
-        status="CONFIRMADO",
+        status=MovimentoPontos.Status.CONFIRMADO,
     )
     if fidelidade is not None:
         qs = qs.filter(fidelidade=fidelidade)
 
     creditos = (
-        qs.filter(tipo__in=["CREDITO", "AJUSTE"])
+        qs.filter(tipo__in=[MovimentoPontos.Tipo.CREDITO, MovimentoPontos.Tipo.AJUSTE])
         .aggregate(total=Sum("pontos"))
         .get("total")
         or 0
     )
 
     debitos = (
-        qs.filter(tipo__in=["DEBITO_RES", "DEBITO_EXP"])
+        qs.filter(tipo__in=[MovimentoPontos.Tipo.DEBITO_RES, MovimentoPontos.Tipo.DEBITO_EXP])
         .aggregate(total=Sum("pontos"))
         .get("total")
         or 0
@@ -59,12 +60,13 @@ def get_today_credited_points(utilizador, fidelidade=None):
     Equivalente aos pontos indisponíveis do sistema antigo.
     """
     MovimentoPontosCls = _get_movimento_model()
+    MovimentoPontos = MovimentoPontosCls
     hoje = timezone.localdate()
 
     qs = MovimentoPontosCls.objects.filter(
         utilizador=utilizador,
-        status="CONFIRMADO",
-        tipo="CREDITO",
+        status=MovimentoPontos.Status.CONFIRMADO,
+        tipo=MovimentoPontos.Tipo.CREDITO,
         criado_em__date=hoje,
     )
     if fidelidade is not None:
@@ -89,11 +91,12 @@ def get_last_purchase_dt(utilizador, fidelidade=None):
     (movimentos de tipo CREDITO)
     """
     MovimentoPontosCls = _get_movimento_model()
+    MovimentoPontos = MovimentoPontosCls
 
     qs = MovimentoPontosCls.objects.filter(
         utilizador=utilizador,
-        status="CONFIRMADO",
-        tipo="CREDITO",
+        status=MovimentoPontos.Status.CONFIRMADO,
+        tipo=MovimentoPontos.Tipo.CREDITO,
     )
     if fidelidade is not None:
         qs = qs.filter(fidelidade=fidelidade)
@@ -130,11 +133,22 @@ def get_movimentos_pontos(utilizador):
     Lista de movimentos de pontos para um utilizador.
     """
     MovimentoPontosCls = _get_movimento_model()
-    qs = MovimentoPontosCls.objects.filter(
-        utilizador=utilizador,
-        status="CONFIRMADO",
-        tipo__in=["CREDITO", "DEBITO_RES", "DEBITO_EXP", "AJUSTE"],
-    ).order_by("-criado_em")
+    MovimentoPontos = MovimentoPontosCls
+
+    qs = (
+        MovimentoPontosCls.objects.filter(
+            utilizador=utilizador,
+            status=MovimentoPontos.Status.CONFIRMADO,
+            tipo__in=[
+                MovimentoPontos.Tipo.CREDITO,
+                MovimentoPontos.Tipo.DEBITO_RES,
+                MovimentoPontos.Tipo.DEBITO_EXP,
+                MovimentoPontos.Tipo.AJUSTE,
+            ],
+        )
+        .select_related("executed_by")
+        .order_by("-criado_em")
+    )
 
     movimentos: list[dict[str, object]] = []
     today = timezone.localdate()
@@ -142,34 +156,56 @@ def get_movimentos_pontos(utilizador):
     for movimento_raw in qs:
         movimento = cast("MovimentoPontosModel", movimento_raw)
 
-        tipo_display = movimento.get_tipo_display()
         criado_em_local = timezone.localtime(movimento.criado_em)
 
-        # Se o crédito foi criado hoje, só fica disponível amanhã
-        disponivel_amanha = movimento.tipo == "CREDITO" and criado_em_local.date() == today
-        expirado = movimento.tipo == "DEBITO_EXP"
+        # English comment:
+        # Credits created today become available tomorrow (legacy behavior)
+        disponivel_amanha = (
+            movimento.tipo == MovimentoPontos.Tipo.CREDITO
+            and criado_em_local.date() == today
+        )
+        expirado = movimento.tipo == MovimentoPontos.Tipo.DEBITO_EXP
 
         pontos_float = float(movimento.pontos)
-        pontos_valor: object
-        if movimento.tipo in ("DEBITO_EXP", "DEBITO_RES"):
-            pontos_valor = f"-{pontos_float}"
+        if movimento.tipo in (MovimentoPontos.Tipo.DEBITO_EXP, MovimentoPontos.Tipo.DEBITO_RES):
+            pontos_valor: object = f"-{pontos_float}"
         else:
             pontos_valor = pontos_float
+
+        executed_by_label = None
+        if getattr(movimento, "executed_by_id", None):
+            u = movimento.executed_by
+            executed_by_label = (
+                u.get_full_name()
+                or getattr(u, "username", None)
+                or getattr(u, "email", None)
+            )
 
         movimentos.append(
             {
                 "data": criado_em_local.strftime("%Y-%m-%d"),
-                "tipo": tipo_display,
+                "tipo": movimento.get_tipo_display(),
                 "pontos": pontos_valor,
                 "cor": "orange"
                 if disponivel_amanha
                 else "red"
                 if expirado
                 else "green"
-                if movimento.tipo == "CREDITO"
+                if movimento.tipo == MovimentoPontos.Tipo.CREDITO
                 else "blue",
                 "disponivel_amanha": disponivel_amanha,
                 "expirado": expirado,
+
+                # Audit / traceability
+                "source": movimento.source or "SYSTEM",
+                "executed_by": executed_by_label,
+                "executed_by_id": movimento.executed_by_id,
+                "is_legacy": movimento.is_legacy,
+
+                # Debug / idempotency
+                "code": movimento.code,
+                "movement_id": movimento.id,
+                "fidelidade_id": movimento.fidelidade_id,
             }
         )
 
