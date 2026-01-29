@@ -183,7 +183,7 @@ def get_movimentos_pontos(utilizador):
 
         movimentos.append(
             {
-                "data": criado_em_local.strftime("%Y-%m-%d"),
+                "data": criado_em_local.isoformat(),
                 "tipo": movimento.get_tipo_display(),
                 "pontos": pontos_valor,
                 "cor": "orange"

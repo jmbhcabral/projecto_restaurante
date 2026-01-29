@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 
 class MovimentoPontosItemSerializer(serializers.Serializer):
-    data = serializers.CharField()
+    data = serializers.DateTimeField()
     tipo = serializers.CharField()
     pontos = serializers.CharField()
     cor = serializers.CharField()
