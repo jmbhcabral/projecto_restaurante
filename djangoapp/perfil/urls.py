@@ -6,7 +6,6 @@ from typing import List, Union
 from django.urls import path
 from django.urls.resolvers import URLPattern, URLResolver
 from rest_framework.routers import SimpleRouter
-from rest_framework_simplejwt.views import TokenRefreshView
 
 from djangoapp.perfil import views
 from djangoapp.perfil.api.views import (
@@ -19,6 +18,9 @@ from djangoapp.perfil.api.views.auth_api import (
     SignupResendApiView,
     SignupStartApiView,
     SignupVerifyApiView,
+)
+from djangoapp.perfil.api.views.idempotent_token_refresh import (
+    IdempotentTokenRefreshView,
 )
 from djangoapp.perfil.api.views.onboarding_optional import (
     OnboardingOptionalCompleteApiView,
@@ -124,7 +126,7 @@ urlpatterns: List[Union[URLPattern, URLResolver]] = [
 
     # JWT API
     path("api/auth/login/jwt/", LoginJwtApiView.as_view(), name="api_login_jwt"),
-    path("api/auth/token/refresh/jwt/", TokenRefreshView.as_view(), name="api_token_refresh_jwt"),
+    path("api/auth/token/refresh/jwt/", IdempotentTokenRefreshView.as_view(), name="api_token_refresh_jwt"),
     path("api/auth/logout/jwt/", LogoutJwtApiView.as_view(), name="api_logout_jwt"),
     path("api/auth/me/", MeApiView.as_view(), name="api_me"),
 

@@ -197,6 +197,7 @@ REST_FRAMEWORK: dict[str, Any] = {
         "auth_send": "6/min",     # signup/password reset start + resend
         "auth_verify": "12/min",  # verify code endpoints
         "auth_login": "10/min",   # login
+        "auth_refresh": "20/min", # refresh
         "auth_logout": "30/min",  # logout
 
          # change password
@@ -212,7 +213,7 @@ REST_FRAMEWORK: dict[str, Any] = {
 SIMPLE_JWT: dict[str, Any] = {
     # Segurança / UX balance (híbrido)
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=15),
-    "REFRESH_TOKEN_LIFETIME": timedelta(days=30),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=180),
 
     # Hardening
     "ROTATE_REFRESH_TOKENS": True,

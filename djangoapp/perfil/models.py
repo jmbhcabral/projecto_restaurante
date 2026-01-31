@@ -353,3 +353,37 @@ class Notification(models.Model):
     def __str__(self):
         return f"{self.user.username} - {self.title or 'Sem título'}"
     
+
+class RefreshRotationReplay(models.Model):
+    """
+    Distributed single-flight for JWT refresh rotation.
+    Stores the refresh result briefly so concurrent requests can reuse it.
+    """
+
+    STATUS_INFLIGHT = "inflight"
+    STATUS_SUCCESS = "success"
+
+    STATUS_CHOICES = (
+        (STATUS_INFLIGHT, "In flight"),
+        (STATUS_SUCCESS, "Success"),
+    )
+
+    fingerprint = models.CharField(max_length=64, unique=True, db_index=True)
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default=STATUS_INFLIGHT)
+
+    # English comment: Stored only for a very short TTL (seconds).
+    access = models.TextField(blank=True, default="")
+    refresh = models.TextField(blank=True, default="")
+
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        ordering = ("-created_at",)
+
+    @staticmethod
+    def cleanup_expired(now=None) -> int:
+        now = now or timezone.now()
+        qs = RefreshRotationReplay.objects.filter(expires_at__lt=now)
+        deleted, _ = qs.delete()
+        return deleted
