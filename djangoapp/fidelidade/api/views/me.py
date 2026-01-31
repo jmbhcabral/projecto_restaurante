@@ -1,6 +1,8 @@
 # djangoapp/fidelidade/api/views/me.py
 from __future__ import annotations
 
+from dataclasses import asdict
+
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -23,7 +25,6 @@ from djangoapp.fidelidade.services.ledger_service import (
 
 
 class FidelidadeMeSummaryApiView(APIView):
-
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
@@ -51,39 +52,37 @@ class FidelidadeMeSummaryApiView(APIView):
         ser = FidelidadeMeSummarySerializer(payload)
         return Response(ser.data)
 
+
 class FidelidadeMeStatsApiView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         user = request.user
 
-        print("USER: ", user)
-
         fidelidade = get_user_default_fidelidade(user)
 
-        # In future we can allow ?range_days=...
+        # Query param opcional ?range_days=...
         try:
-            range_days = int(request.query_params.get("range_days", "30"))
+            recent_days = int(request.query_params.get("range_days", "30"))
         except ValueError:
-            range_days = 30
+            recent_days = 30
 
-        if range_days <= 0 or range_days > 365:
-            range_days = 30
+        if recent_days <= 0 or recent_days > 365:
+            recent_days = 30
 
+        # Usa a API correta do service (recent_days, não range_days)
         stats = get_user_fidelity_stats(
             user=user,
             fidelidade=fidelidade,
-            range_days=range_days,
+            recent_days=recent_days,
         )
 
+        # stats = {"recent": FidelityScopeStats, "all": FidelityScopeStats}
         payload = {
-            "range_days": stats.range_days,
-            "since": stats.since,
-            "until": stats.until,
-            "points_earned": stats.points_earned,
-            "points_spent": stats.points_spent,
-            "visits": stats.visits,
-            "last_visit": stats.last_visit,
+            "fidelidade_id": fidelidade.id if fidelidade else None,
+            "fidelidade_nome": fidelidade.nome if fidelidade else None,
+            "recent": asdict(stats["recent"]),
+            "all": asdict(stats["all"]),
         }
 
         serializer = FidelidadeMeStatsSerializer(payload)

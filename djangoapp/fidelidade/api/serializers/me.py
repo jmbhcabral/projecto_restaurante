@@ -16,13 +16,24 @@ class FidelidadeMeSummarySerializer(serializers.Serializer):
     dias_para_expirar = serializers.IntegerField(allow_null=True)
     data_expiracao = serializers.DateField(allow_null=True)
 
-class FidelidadeMeStatsSerializer(serializers.Serializer):
-    range_days = serializers.IntegerField()
-    since = serializers.DateTimeField()
+class FidelityScopeStatsSerializer(serializers.Serializer):
+    scope = serializers.CharField()
+    range_days = serializers.IntegerField(allow_null=True)
+    since = serializers.DateTimeField(allow_null=True)
     until = serializers.DateTimeField()
 
-    points_earned = serializers.DecimalField(max_digits=12, decimal_places=2)
-    points_spent = serializers.DecimalField(max_digits=12, decimal_places=2)
-
     visits = serializers.IntegerField()
+    rewards_count = serializers.IntegerField()
     last_visit = serializers.DateTimeField(allow_null=True)
+
+    points_earned = serializers.DecimalField(max_digits=12, decimal_places=2)
+    points_spent_rewards = serializers.DecimalField(max_digits=12, decimal_places=2)
+    points_expired = serializers.DecimalField(max_digits=12, decimal_places=2)
+
+
+class FidelidadeMeStatsSerializer(serializers.Serializer):
+    fidelidade_id = serializers.IntegerField(allow_null=True)
+    fidelidade_nome = serializers.CharField(allow_null=True)
+
+    recent = FidelityScopeStatsSerializer()
+    all = FidelityScopeStatsSerializer()
