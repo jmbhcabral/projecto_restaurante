@@ -15,3 +15,14 @@ class FidelidadeMeSummarySerializer(serializers.Serializer):
 
     dias_para_expirar = serializers.IntegerField(allow_null=True)
     data_expiracao = serializers.DateField(allow_null=True)
+
+class FidelidadeMeStatsSerializer(serializers.Serializer):
+    range_days = serializers.IntegerField()
+    since = serializers.DateTimeField()
+    until = serializers.DateTimeField()
+
+    points_earned = serializers.DecimalField(max_digits=12, decimal_places=2)
+    points_spent = serializers.DecimalField(max_digits=12, decimal_places=2)
+
+    visits = serializers.IntegerField()
+    last_visit = serializers.DateTimeField(allow_null=True)
