@@ -16,6 +16,8 @@ class FidelidadeMeSummarySerializer(serializers.Serializer):
     dias_para_expirar = serializers.IntegerField(allow_null=True)
     data_expiracao = serializers.DateField(allow_null=True)
 
+    ultima_visita = serializers.DateTimeField(allow_null=True)
+
 class FidelityScopeStatsSerializer(serializers.Serializer):
     scope = serializers.CharField()
     range_days = serializers.IntegerField(allow_null=True)

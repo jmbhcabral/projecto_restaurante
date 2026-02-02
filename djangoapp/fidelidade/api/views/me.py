@@ -15,6 +15,7 @@ from djangoapp.fidelidade.ledger import (
     get_available_points,
     get_days_to_expiry,
     get_expiry_date,
+    get_last_purchase_dt,
     get_ledger_balance,
     get_today_credited_points,
 )
@@ -39,6 +40,8 @@ class FidelidadeMeSummaryApiView(APIView):
         dias = get_days_to_expiry(user, dias_inatividade=45, fidelidade=fidelidade)
         data_exp = get_expiry_date(user, dias_inatividade=45, fidelidade=fidelidade)
 
+        ultima_visita = get_last_purchase_dt(user, fidelidade=fidelidade)
+
         payload = {
             "fidelidade_id": fidelidade.id if fidelidade else None,
             "fidelidade_nome": fidelidade.nome if fidelidade else None,
@@ -47,6 +50,7 @@ class FidelidadeMeSummaryApiView(APIView):
             "pontos_indisponiveis": indisponiveis,
             "dias_para_expirar": dias,
             "data_expiracao": data_exp,
+            "ultima_visita": ultima_visita,
         }
 
         ser = FidelidadeMeSummarySerializer(payload)
