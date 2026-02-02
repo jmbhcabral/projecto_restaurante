@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import uuid4
 
 from django.contrib.auth import get_user_model
@@ -37,6 +37,10 @@ class PurchaseResult:
     fidelidade_id: int
     code: str
 
+def money_to_cents(value: str) -> int:
+    # Convert "19.90" -> 1990 safely.
+    d = Decimal(value).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return int(d * 100)
 
 def _calc_points(valor_compra: Decimal, desconto: int) -> Decimal:
     # Same business rule you have today (keep behaviour consistent)
@@ -100,6 +104,8 @@ def register_purchase_staff(
 
     pontos = _calc_points(compra_val, fidelidade.desconto)
 
+    purchase_total_cents = money_to_cents(compra_val)
+
     try:
         mov = MovimentoPontos.objects.create(
             utilizador=target_user,
@@ -107,6 +113,8 @@ def register_purchase_staff(
             tipo=MovimentoPontos.Tipo.CREDITO,
             status=MovimentoPontos.Status.CONFIRMADO,
             pontos=pontos,
+            purchase_total_cents=purchase_total_cents,
+            purchase_currency="EUR",
             code=code,
             source=MovimentoPontos.Source.STAFF,
             executed_by=executed_by,

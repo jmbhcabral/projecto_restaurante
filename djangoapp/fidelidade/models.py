@@ -187,6 +187,17 @@ class MovimentoPontos(models.Model):
 
     pontos = models.DecimalField(max_digits=10, decimal_places=3)
 
+    purchase_total_cents = models.PositiveIntegerField(
+        null=True,
+        blank=True,
+        help_text="Snapshot do valor total da compra (em cêntimos).",
+    )
+    purchase_currency = models.CharField(
+        max_length=3,
+        default="EUR",
+        help_text="Moeda do snapshot (ISO 4217).",
+    )
+
     compra = models.ForeignKey(
         "ComprasFidelidade",
         null=True,
