@@ -5,7 +5,7 @@ from rest_framework import serializers
 
 
 class MovimentoPontosItemSerializer(serializers.Serializer):
-    data = serializers.DateField()
+    data = serializers.DateTimeField()
     tipo = serializers.CharField()
 
     # UI display (e.g. "1,990" or "-0,500")

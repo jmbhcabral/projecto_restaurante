@@ -1,10 +1,11 @@
 # djangoapp/fidelidade/api/views/movements.py
 from __future__ import annotations
 
-from datetime import date
+from datetime import datetime, time
 from typing import Any, Iterable
 
-from django.utils.dateparse import parse_date
+from django.utils import timezone
+from django.utils.dateparse import parse_date, parse_datetime
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -26,44 +27,36 @@ TIPO_ALIASES = {
 }
 
 
-def _extract_date(value: Any) -> date | None:
+def _to_aware_dt(value: Any) -> datetime | None:
     """
     English comment:
-    Best-effort to extract a date from a movement "data" field.
-    Accepts ISO datetime, ISO date, or anything castable to string.
+    Convert movement 'data' field to an aware datetime (best effort).
+    Expects ISO datetime string or datetime instance.
+    Falls back to date-only -> start of day.
+    Returns None if it can't parse.
     """
     if value is None:
         return None
 
-    s = str(value).strip()
-    if not s:
-        return None
+    if isinstance(value, datetime):
+        dt = value
+    else:
+        s = str(value).strip()
+        if not s:
+            return None
 
-    # If it's ISO datetime, first 10 chars are YYYY-MM-DD
-    d = parse_date(s[:10])
-    return d
+        dt = parse_datetime(s)
+        if dt is None:
+            # If backend returns date-only, treat as start of day (local timezone).
+            d = parse_date(s[:10])
+            if d is None:
+                return None
+            dt = datetime.combine(d, time.min)
 
+    if timezone.is_naive(dt):
+        dt = timezone.make_aware(dt, timezone.get_current_timezone())
 
-def _normalize_movements_for_api(movimentos: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
-    """
-    English comment:
-    Ensure payload matches MovimentoPontosItemSerializer:
-    - data -> YYYY-MM-DD (date-only)
-    - keep pontos_milli + pontos display as-is
-    """
-    out: list[dict[str, Any]] = []
-    for m in movimentos:
-        d = _extract_date(m.get("data"))
-        if not d:
-            # If missing/invalid, keep as-is; serializer will reject only if in page.
-            # You can also choose to skip:
-            # continue
-            m2 = dict(m)
-        else:
-            m2 = dict(m)
-            m2["data"] = d.isoformat()
-        out.append(m2)
-    return out
+    return dt
 
 
 def _filter_movements(
@@ -76,18 +69,15 @@ def _filter_movements(
     Filters in-memory list of movement dicts by type and date range.
 
     - tipo: exact match, case-insensitive (supports aliases)
-    - from/to: inclusive date range (YYYY-MM-DD)
+    - from/to: inclusive date range (YYYY-MM-DD) evaluated in local timezone.
 
     English comments per project conventions.
     """
     tipo_norm = (tipo or "").strip().lower() or None
+    tipo_mapped = TIPO_ALIASES.get(tipo_norm.upper(), tipo_norm) if tipo_norm else None
 
     d_from = parse_date(from_date) if from_date else None
     d_to = parse_date(to_date) if to_date else None
-
-    tipo_mapped = None
-    if tipo_norm:
-        tipo_mapped = TIPO_ALIASES.get(tipo_norm.upper(), tipo_norm)
 
     out: list[dict[str, Any]] = []
 
@@ -98,12 +88,13 @@ def _filter_movements(
             if m_tipo != tipo_mapped:
                 continue
 
-        # date filters
+        # date filters (by day, but using datetime-aware parsing)
         if d_from or d_to:
-            md = _extract_date(m.get("data"))
-            if md is None:
+            dt = _to_aware_dt(m.get("data"))
+            if dt is None:
                 continue
 
+            md = timezone.localtime(dt).date()
             if d_from and md < d_from:
                 continue
             if d_to and md > d_to:
@@ -114,16 +105,24 @@ def _filter_movements(
     return out
 
 
+def _safe_int(value: str | None, default: int) -> int:
+    try:
+        return int(value or str(default))
+    except (TypeError, ValueError):
+        return default
+
+
 class FidelidadeMeMovementsApiView(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
         user = request.user
 
-        movimentos_raw = get_movimentos_pontos(user)
-
-        # Normalize data format to YYYY-MM-DD for serializer (DateField)
-        movimentos = _normalize_movements_for_api(movimentos_raw)
+        # IMPORTANT:
+        # Keep `data` as datetime (ISO) and rely on serializer DateTimeField.
+        # If ledger returns datetime objects, DRF will handle it.
+        # If it returns ISO strings, DRF will parse them.
+        movimentos = get_movimentos_pontos(user)
 
         # Filters (in-memory) - applied BEFORE pagination
         tipo = request.query_params.get("tipo")
@@ -138,9 +137,8 @@ class FidelidadeMeMovementsApiView(APIView):
         )
 
         # Pagination (in-memory)
-        page = int(request.query_params.get("page", "1"))
-        page_size = int(request.query_params.get("page_size", "25"))
-        page = max(page, 1)
+        page = max(_safe_int(request.query_params.get("page"), 1), 1)
+        page_size = _safe_int(request.query_params.get("page_size"), 25)
         page_size = min(max(page_size, 1), 100)
 
         start = (page - 1) * page_size

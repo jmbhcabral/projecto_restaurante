@@ -52,7 +52,6 @@ def _sum_points_milli(qs, *, filter_q: Q) -> int:
     )
 
     legacy_sum_milli = _decimal_points_to_milli(Decimal(legacy_sum_dec))
-
     return int(new_sum) + int(legacy_sum_milli)
 
 
@@ -156,13 +155,15 @@ def get_days_to_expiry(utilizador, dias_inatividade=45, fidelidade=None):
     return (expiry_date - today).days
 
 
-def get_movimentos_pontos(utilizador):
+def get_movimentos_pontos_milli(utilizador):
     """
-    Lista de movimentos de pontos para um utilizador.
+    Lista de movimentos de pontos para um utilizador (v2, milli-first).
 
     IMPORTANT:
+    - returns data ISO datetime (com hora)
     - returns pontos_milli (signed int)
-    - also returns pontos_display (string with 3 decimals)
+    - returns pontos (string X.YYY)
+    - includes purchase snapshot (purchase_total_cents, purchase_currency)
     """
     MovimentoPontosCls = _get_movimento_model()
     MovimentoPontos = MovimentoPontosCls
@@ -189,25 +190,29 @@ def get_movimentos_pontos(utilizador):
         movimento = cast("MovimentoPontosModel", movimento_raw)
         criado_em_local = timezone.localtime(movimento.criado_em)
 
-        # English comment: Credits created today become available tomorrow (legacy behavior)
         disponivel_amanha = (
             movimento.tipo == MovimentoPontos.Tipo.CREDITO
             and criado_em_local.date() == today
         )
         expirado = movimento.tipo == MovimentoPontos.Tipo.DEBITO_EXP
 
-        # Unified points in milli
+        # Unified points in milli (unsigned stored in model)
         milli_unsigned = movimento.get_pontos_milli()
 
-        # Sign for debits in output (keep ledger rules unchanged)
-        sign = -1 if movimento.tipo in (MovimentoPontos.Tipo.DEBITO_EXP, MovimentoPontos.Tipo.DEBITO_RES) else 1
-        pontos_milli_signed = int(milli_unsigned) * sign
+        # Sign for debits in output
+        is_debit = movimento.tipo in (
+            MovimentoPontos.Tipo.DEBITO_EXP,
+            MovimentoPontos.Tipo.DEBITO_RES,
+        )
+        pontos_milli_signed = (-1 if is_debit else 1) * int(milli_unsigned)
 
         # Display "X.YYY" without floats
         abs_milli = abs(pontos_milli_signed)
         inteiro = abs_milli // 1000
         frac = abs_milli % 1000
-        pontos_display = f"-{inteiro}.{frac:03d}" if pontos_milli_signed < 0 else f"{inteiro}.{frac:03d}"
+        pontos_display = (
+            f"-{inteiro}.{frac:03d}" if pontos_milli_signed < 0 else f"{inteiro}.{frac:03d}"
+        )
 
         executed_by_label = None
         if getattr(movimento, "executed_by_id", None):
@@ -222,13 +227,8 @@ def get_movimentos_pontos(utilizador):
             {
                 "data": criado_em_local.isoformat(),
                 "tipo": movimento.get_tipo_display(),
-
-                # New: machine-friendly points
                 "pontos_milli": pontos_milli_signed,
-
-                # New: UI-friendly display with 3 decimals
                 "pontos": pontos_display,
-
                 "cor": "orange"
                 if disponivel_amanha
                 else "red"
@@ -238,45 +238,46 @@ def get_movimentos_pontos(utilizador):
                 else "blue",
                 "disponivel_amanha": disponivel_amanha,
                 "expirado": expirado,
-
-                # Audit / traceability
-                "source": movimento.source or "SYSTEM",
+                "source": (movimento.source or "SYSTEM"),
                 "executed_by": executed_by_label,
                 "executed_by_id": movimento.executed_by_id,
-                "is_legacy": movimento.is_legacy,
-
-                # Debug / idempotency
+                "is_legacy": bool(getattr(movimento, "is_legacy", False)),
                 "code": movimento.code,
                 "movement_id": movimento.id,
                 "fidelidade_id": movimento.fidelidade_id,
+                "purchase_total_cents": getattr(movimento, "purchase_total_cents", None),
+                "purchase_currency": getattr(movimento, "purchase_currency", None),
+                # Se quiseres default "EUR" quando há cents:
+                # "purchase_currency": (
+                #     getattr(movimento, "purchase_currency", None)
+                #     or ("EUR" if getattr(movimento, "purchase_total_cents", None) is not None else None)
+                # ),
             }
         )
 
     return movimentos
 
 
+def get_movimentos_pontos(utilizador):
+    """
+    Wrapper para compatibilidade.
+    Mantém o nome antigo, mas devolve a versão milli-first.
+    """
+    return get_movimentos_pontos_milli(utilizador)
+
+
 # --- Backward-compatible wrappers (keep old imports working) ---
 
 def get_ledger_balance(utilizador, fidelidade=None):
-    """
-    Backward compatible: returns Decimal points (3dp) computed from milli points.
-    """
     milli = get_ledger_balance_milli(utilizador, fidelidade=fidelidade)
-    # English comment: convert milli int -> Decimal with 3 decimals
     return Decimal(milli) / Decimal("1000")
 
 
 def get_today_credited_points(utilizador, fidelidade=None):
-    """
-    Backward compatible: returns Decimal points (3dp) for 'today credited'.
-    """
     milli = get_today_credited_points_milli(utilizador, fidelidade=fidelidade)
     return Decimal(milli) / Decimal("1000")
 
 
 def get_available_points(utilizador, fidelidade=None):
-    """
-    Backward compatible: returns Decimal points (3dp) for available points.
-    """
     milli = get_available_points_milli(utilizador, fidelidade=fidelidade)
     return Decimal(milli) / Decimal("1000")

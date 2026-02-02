@@ -190,7 +190,9 @@ class FidelidadeStaffMovementsApiView(APIView):
 
             results.append(
                 {
-                    "data": criado_em_local.strftime("%Y-%m-%d"),
+                    # ✅ FIX: devolver ISO datetime com hora e offset
+                    "data": criado_em_local.isoformat(),
+
                     "tipo": movimento.get_tipo_display(),
                     "pontos_milli": pontos_milli_signed,
                     "pontos": pontos_display,
@@ -210,8 +212,12 @@ class FidelidadeStaffMovementsApiView(APIView):
                     "code": movimento.code,
                     "movement_id": movimento.id,
                     "fidelidade_id": movimento.fidelidade_id,
+
+                    # Purchase snapshot
                     "purchase_total_cents": movimento.purchase_total_cents,
-                    "purchase_currency": movimento.purchase_currency,
+
+                    # ✅ opcional: manter EUR por defeito (igual a me/movements)
+                    "purchase_currency": movimento.purchase_currency or "EUR",
                 }
             )
 
