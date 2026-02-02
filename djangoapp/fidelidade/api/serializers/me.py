@@ -5,18 +5,25 @@ from rest_framework import serializers
 
 
 class FidelidadeMeSummarySerializer(serializers.Serializer):
-    # All fields are computed server-side
+    # Identity
     fidelidade_id = serializers.IntegerField(allow_null=True)
     fidelidade_nome = serializers.CharField(allow_null=True)
 
-    saldo_total = serializers.DecimalField(max_digits=10, decimal_places=3, coerce_to_string=False)
-    pontos_disponiveis = serializers.DecimalField(max_digits=10, decimal_places=3, coerce_to_string=False)
-    pontos_indisponiveis = serializers.DecimalField(max_digits=10, decimal_places=3, coerce_to_string=False)
+    # Source of truth (milli-points)
+    saldo_total_milli = serializers.IntegerField()
+    pontos_disponiveis_milli = serializers.IntegerField()
+    pontos_indisponiveis_milli = serializers.IntegerField()
+
+    # UI helpers (PT formatting already applied server-side)
+    saldo_total = serializers.CharField()
+    pontos_disponiveis = serializers.CharField()
+    pontos_indisponiveis = serializers.CharField()
 
     dias_para_expirar = serializers.IntegerField(allow_null=True)
     data_expiracao = serializers.DateField(allow_null=True)
 
     ultima_visita = serializers.DateTimeField(allow_null=True)
+
 
 class FidelityScopeStatsSerializer(serializers.Serializer):
     scope = serializers.CharField()
@@ -28,9 +35,15 @@ class FidelityScopeStatsSerializer(serializers.Serializer):
     rewards_count = serializers.IntegerField()
     last_visit = serializers.DateTimeField(allow_null=True)
 
-    points_earned = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
-    points_spent_rewards = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
-    points_expired = serializers.DecimalField(max_digits=12, decimal_places=2, coerce_to_string=False)
+    # Source of truth (milli-points)
+    points_earned_milli = serializers.IntegerField()
+    points_spent_rewards_milli = serializers.IntegerField()
+    points_expired_milli = serializers.IntegerField()
+
+    # UI helpers
+    points_earned = serializers.CharField()
+    points_spent_rewards = serializers.CharField()
+    points_expired = serializers.CharField()
 
 
 class FidelidadeMeStatsSerializer(serializers.Serializer):

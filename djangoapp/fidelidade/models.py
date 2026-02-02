@@ -1,5 +1,7 @@
 ''' Este ficheiro contém os modelos de dados da aplicação fidelidade '''
 
+from decimal import ROUND_HALF_UP, Decimal
+
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.db import models
@@ -185,7 +187,16 @@ class MovimentoPontos(models.Model):
         default=Status.CONFIRMADO,
     )
 
-    pontos = models.DecimalField(max_digits=10, decimal_places=3)
+    # Legacy points (will be deprecated after migration)
+    pontos = models.DecimalField(max_digits=10, decimal_places=3, null=True, blank=True)
+
+    # New points source of truth: integer milli-points (3 decimal places)
+    pontos_milli = models.BigIntegerField(
+        null=True,
+        blank=True,
+        db_index=True,
+        help_text="Pontos em milli-unidades. Ex: 1.234 pontos => 1234.",
+    )
 
     purchase_total_cents = models.PositiveIntegerField(
         null=True,
@@ -251,12 +262,14 @@ class MovimentoPontos(models.Model):
             models.Index(fields=["utilizador", "criado_em"]),
             models.Index(fields=["tipo"]),
             models.Index(fields=["executed_by", "criado_em"]),
+            models.Index(fields=["utilizador", "status", "criado_em"]),
         ]
         constraints = [
+            # NOTE: avoid treating "" as a valid code (empty string is not null)
             models.UniqueConstraint(
                 fields=["utilizador", "fidelidade", "code"],
-                condition=Q(code__isnull=False),
-                name="uniq_user_fidelity_event_code_not_null",
+                condition=Q(code__isnull=False) & ~Q(code=""),
+                name="uniq_user_fidelity_event_code_not_empty",
             ),
             models.CheckConstraint(
                 check=(
@@ -268,8 +281,21 @@ class MovimentoPontos(models.Model):
             ),
         ]
 
+    @staticmethod
+    def decimal_points_to_milli(value: Decimal) -> int:
+        # Convert Decimal points (3dp) -> milli integer safely.
+        d = Decimal(value).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+        return int(d * 1000)
+
+    def get_pontos_milli(self) -> int:
+        # Unified getter for points in milli-units, with legacy fallback.
+        if self.pontos_milli is not None:
+            return int(self.pontos_milli)
+        if self.pontos is None:
+            return 0
+        return self.decimal_points_to_milli(self.pontos)
+
     def save(self, *args, **kwargs):
-        # English comments:
         # Prevent changing executed_by after creation (immutability)
         if self.pk:
             old = type(self).objects.only("executed_by_id").get(pk=self.pk)
@@ -278,7 +304,12 @@ class MovimentoPontos(models.Model):
         super().save(*args, **kwargs)
 
     def __str__(self):
-        return f"{self.utilizador} - {self.tipo} - {self.pontos}"
+        # Show points in a human-friendly way (3 decimals) without floats.
+        milli = self.get_pontos_milli()
+        # e.g. 1234 -> "1.234"
+        inteiro = milli // 1000
+        frac = abs(milli % 1000)
+        return f"{self.utilizador} - {self.tipo} - {inteiro}.{frac:03d}"
 
 
 class Perguntas(models.Model):

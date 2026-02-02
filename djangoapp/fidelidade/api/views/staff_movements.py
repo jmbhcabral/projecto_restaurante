@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 from datetime import datetime, time
+from decimal import ROUND_HALF_UP, Decimal
 
+from django.db.models import Q
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.response import Response
@@ -20,11 +22,41 @@ from djangoapp.perfil.permissions import IsAcessoRestrito
 from djangoapp.utils.request_meta import get_client_ip, get_user_agent
 
 
+def _decimal_points_to_milli(value: Decimal) -> int:
+    # English comment: Convert Decimal points (3dp) -> milli int safely.
+    d = Decimal(value).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    return int(d * 1000)
+
+
+def _milli_to_decimal_points(value_milli: int) -> Decimal:
+    # English comment: Convert milli int -> Decimal points (3dp).
+    return (Decimal(value_milli) / Decimal("1000")).quantize(Decimal("0.001"))
+
+
+def _format_milli_points_pt(milli: int) -> str:
+    # English comment: Format milli points as "X,YYY" (PT) without floats.
+    sign = "-" if milli < 0 else ""
+    abs_m = abs(int(milli))
+    whole = abs_m // 1000
+    frac = abs_m % 1000
+    return f"{sign}{whole},{frac:03d}"
+
+
+def _get_points_milli(m: MovimentoPontos) -> int:
+    """
+    English comment:
+    Unified read:
+    - new: pontos_milli (int)
+    - legacy: pontos (Decimal, 3dp)
+    """
+    if getattr(m, "pontos_milli", None) is not None:
+        return int(m.pontos_milli)
+    return _decimal_points_to_milli(Decimal(m.pontos or 0))
+
+
 class FidelidadeStaffMovementsApiView(APIView):
-    """
-    API para listar movimentos de pontos de um utilizador
-    
-    """
+    """API para listar movimentos de pontos de um utilizador (staff)."""
+
     permission_classes = [IsAcessoRestrito]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "staff_movements"
@@ -48,7 +80,6 @@ class FidelidadeStaffMovementsApiView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # Audit read (who viewed whom)
         FidelidadeAuditRead.objects.create(
             actor=request.user,
             target_user=target_user,
@@ -63,6 +94,8 @@ class FidelidadeStaffMovementsApiView(APIView):
                 "tipo": params.get("tipo"),
                 "date_from": str(params.get("date_from")) if params.get("date_from") else None,
                 "date_to": str(params.get("date_to")) if params.get("date_to") else None,
+                "min_pontos_milli": params.get("min_pontos_milli"),
+                "max_pontos_milli": params.get("max_pontos_milli"),
                 "min_pontos": str(params.get("min_pontos")) if params.get("min_pontos") is not None else None,
                 "max_pontos": str(params.get("max_pontos")) if params.get("max_pontos") is not None else None,
                 "page": params["page"],
@@ -70,10 +103,14 @@ class FidelidadeStaffMovementsApiView(APIView):
             },
         )
 
-        qs = MovimentoPontos.objects.filter(
-            utilizador=target_user,
-            status=MovimentoPontos.Status.CONFIRMADO,
-        ).select_related("executed_by").order_by("-criado_em")
+        qs = (
+            MovimentoPontos.objects.filter(
+                utilizador=target_user,
+                status=MovimentoPontos.Status.CONFIRMADO,
+            )
+            .select_related("executed_by")
+            .order_by("-criado_em")
+        )
 
         fidelidade_id = params.get("fidelidade_id")
         if fidelidade_id:
@@ -87,21 +124,34 @@ class FidelidadeStaffMovementsApiView(APIView):
         if tipo:
             qs = qs.filter(tipo=tipo)
 
+        tz = timezone.get_current_timezone()
+
         date_from = params.get("date_from")
         if date_from:
-            qs = qs.filter(criado_em__gte=datetime.combine(date_from, time.min))
+            dt_from = timezone.make_aware(datetime.combine(date_from, time.min), tz)
+            qs = qs.filter(criado_em__gte=dt_from)
 
         date_to = params.get("date_to")
         if date_to:
-            qs = qs.filter(criado_em__lte=datetime.combine(date_to, time.max))
+            dt_to = timezone.make_aware(datetime.combine(date_to, time.max), tz)
+            qs = qs.filter(criado_em__lte=dt_to)
 
-        min_pontos = params.get("min_pontos")
-        if min_pontos is not None:
-            qs = qs.filter(pontos__gte=min_pontos)
+        # --- Points filters (milli as source of truth; legacy fallback) ---
+        min_milli = params.get("min_pontos_milli")
+        if min_milli is not None:
+            min_dec = _milli_to_decimal_points(int(min_milli))
+            qs = qs.filter(
+                Q(pontos_milli__gte=min_milli)
+                | Q(pontos_milli__isnull=True, pontos__gte=min_dec)
+            )
 
-        max_pontos = params.get("max_pontos")
-        if max_pontos is not None:
-            qs = qs.filter(pontos__lte=max_pontos)
+        max_milli = params.get("max_pontos_milli")
+        if max_milli is not None:
+            max_dec = _milli_to_decimal_points(int(max_milli))
+            qs = qs.filter(
+                Q(pontos_milli__lte=max_milli)
+                | Q(pontos_milli__isnull=True, pontos__lte=max_dec)
+            )
 
         total = qs.count()
 
@@ -112,34 +162,38 @@ class FidelidadeStaffMovementsApiView(APIView):
 
         items_qs = qs[start:end]
 
-        # Build the same payload shape as ledger.get_movimentos_pontos (UI-friendly)
         today = timezone.localdate()
         results = []
 
         for movimento in items_qs:
             criado_em_local = timezone.localtime(movimento.criado_em)
+
             disponivel_amanha = (
                 movimento.tipo == MovimentoPontos.Tipo.CREDITO
                 and criado_em_local.date() == today
             )
             expirado = movimento.tipo == MovimentoPontos.Tipo.DEBITO_EXP
 
-            pontos_float = float(movimento.pontos)
-            if movimento.tipo in (MovimentoPontos.Tipo.DEBITO_EXP, MovimentoPontos.Tipo.DEBITO_RES):
-                pontos_valor = f"-{pontos_float}"
-            else:
-                pontos_valor = pontos_float
+            milli_unsigned = _get_points_milli(movimento)
+            sign = -1 if movimento.tipo in (MovimentoPontos.Tipo.DEBITO_EXP, MovimentoPontos.Tipo.DEBITO_RES) else 1
+            pontos_milli_signed = int(milli_unsigned) * sign
+            pontos_display = _format_milli_points_pt(pontos_milli_signed)
 
             executed_by_label = None
             if movimento.executed_by_id:
                 u = movimento.executed_by
-                executed_by_label = (u.get_full_name() or getattr(u, "username", None) or getattr(u, "email", None))
+                executed_by_label = (
+                    u.get_full_name()
+                    or getattr(u, "username", None)
+                    or getattr(u, "email", None)
+                )
 
             results.append(
                 {
                     "data": criado_em_local.strftime("%Y-%m-%d"),
                     "tipo": movimento.get_tipo_display(),
-                    "pontos": str(pontos_valor),
+                    "pontos_milli": pontos_milli_signed,
+                    "pontos": pontos_display,
                     "cor": "orange"
                     if disponivel_amanha
                     else "red"
@@ -156,6 +210,8 @@ class FidelidadeStaffMovementsApiView(APIView):
                     "code": movimento.code,
                     "movement_id": movimento.id,
                     "fidelidade_id": movimento.fidelidade_id,
+                    "purchase_total_cents": movimento.purchase_total_cents,
+                    "purchase_currency": movimento.purchase_currency,
                 }
             )
 

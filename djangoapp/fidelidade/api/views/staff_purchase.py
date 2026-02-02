@@ -14,6 +14,7 @@ from djangoapp.fidelidade.services.purchase_service import (
     NoFidelidadeError,
     PurchaseDuplicateError,
     PurchaseInvalidQRError,
+    PurchaseInvalidValorCompraError,
     register_purchase_staff,
 )
 from djangoapp.fidelidade.services.user_lookup_service import UserLookupNotFound
@@ -21,28 +22,38 @@ from djangoapp.perfil.permissions import IsAcessoRestrito
 from djangoapp.utils.notifications import send_push_notification
 
 
+def _format_milli_points_pt(milli: int) -> str:
+    # English comment: Format milli points as "X,YYY" (PT) without floats.
+    sign = "-" if milli < 0 else ""
+    abs_m = abs(int(milli))
+    whole = abs_m // 1000
+    frac = abs_m % 1000
+    return f"{sign}{whole},{frac:03d}"
+
+
 class FidelidadeStaffPurchaseApiView(APIView):
     """
-    API para registar uma compra
+    API para registar uma compra (milli-pontos + cents snapshot)
 
-    Request:
     POST /api/fidelidade/staff/purchase/
     {
         "q": "1234567890",
         "user_id": 1,
-        "dados": "1234567890",
-        "valor_compra": 100,
+        "dados": "...QR raw...",
+        "valor_compra": 19.90,
         "fidelidade_id": 1
     }
 
     Response:
     {
-        "ok": True,
+        "ok": true,
         "movement_id": 1,
-        "pontos_adicionados": 100,
-        "valor_compra": 100,
+        "pontos_milli": 1990,
+        "pontos": "1,990",
+        "purchase_total_cents": 1990,
+        "valor_compra": "19.90",
         "fidelidade_id": 1,
-        "code": "1234567890"
+        "code": "PURCHASE:..."
     }
     """
     permission_classes = [IsAcessoRestrito]
@@ -54,7 +65,8 @@ class FidelidadeStaffPurchaseApiView(APIView):
         ser.is_valid(raise_exception=True)
         data = ser.validated_data
 
-        q = (data.get("q") or "").strip() or None
+        # If you applied the serializer normalization, these are already clean:
+        q = data.get("q")  # str | None
         user_id = data.get("user_id")
 
         try:
@@ -72,13 +84,18 @@ class FidelidadeStaffPurchaseApiView(APIView):
             result = register_purchase_staff(
                 target_user=target_user,
                 executed_by=request.user,
-                dados=(data.get("dados") or "").strip() or None,
+                dados=data.get("dados"),  # already None or str
                 valor_compra=data.get("valor_compra"),
                 fidelidade_id=data.get("fidelidade_id"),
             )
         except NoFidelidadeError as e:
             return Response(
                 {"error": {"code": "NO_FIDELIDADE", "message": str(e)}},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        except PurchaseInvalidValorCompraError as e:
+            return Response(
+                {"error": {"code": "INVALID_AMOUNT", "message": str(e)}},
                 status=status.HTTP_400_BAD_REQUEST,
             )
         except PurchaseInvalidQRError as e:
@@ -92,11 +109,13 @@ class FidelidadeStaffPurchaseApiView(APIView):
                 status=status.HTTP_409_CONFLICT,
             )
 
+        pontos_display = _format_milli_points_pt(result.pontos_milli)
+
         try:
             send_push_notification(
                 user=target_user,
                 title="Compra registada",
-                body=f"Compra registada com sucesso. Adicionou {result.pontos_adicionados} pontos.",
+                body=f"Compra registada com sucesso. Adicionou {pontos_display} pontos.",
             )
         except Exception:
             pass
@@ -105,7 +124,9 @@ class FidelidadeStaffPurchaseApiView(APIView):
             {
                 "ok": True,
                 "movement_id": result.movement_id,
-                "pontos_adicionados": str(result.pontos_adicionados),
+                "pontos_milli": result.pontos_milli,
+                "pontos": pontos_display,
+                "purchase_total_cents": result.purchase_total_cents,
                 "valor_compra": str(result.valor_compra),
                 "fidelidade_id": result.fidelidade_id,
                 "code": result.code,

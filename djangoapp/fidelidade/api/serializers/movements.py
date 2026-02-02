@@ -5,13 +5,20 @@ from rest_framework import serializers
 
 
 class MovimentoPontosItemSerializer(serializers.Serializer):
-    data = serializers.DateTimeField()
+    data = serializers.DateField()
     tipo = serializers.CharField()
+
+    # UI display (e.g. "1,990" or "-0,500")
     pontos = serializers.CharField()
+
+    # Machine-friendly (signed milli-points)
+    pontos_milli = serializers.IntegerField(required=False)
+
     cor = serializers.CharField()
     disponivel_amanha = serializers.BooleanField()
     expirado = serializers.BooleanField()
 
+    # Audit / traceability
     source = serializers.CharField(required=False, allow_null=True)
     executed_by = serializers.CharField(required=False, allow_null=True)
     executed_by_id = serializers.IntegerField(required=False, allow_null=True)
@@ -19,3 +26,7 @@ class MovimentoPontosItemSerializer(serializers.Serializer):
     code = serializers.CharField(required=False, allow_null=True)
     movement_id = serializers.IntegerField(required=False)
     fidelidade_id = serializers.IntegerField(required=False)
+
+    # Purchase snapshot (optional)
+    purchase_total_cents = serializers.IntegerField(required=False, allow_null=True)
+    purchase_currency = serializers.CharField(required=False, allow_null=True)

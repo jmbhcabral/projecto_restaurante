@@ -12,6 +12,7 @@ from djangoapp.fidelidade.api.serializers.staff_redeem import (
 from djangoapp.fidelidade.api.utils import resolve_target_user
 from djangoapp.fidelidade.services.redeem_service import (
     InsufficientPointsError,
+    RedeemDuplicateError,
     redeem_points_staff,
 )
 from djangoapp.fidelidade.services.user_lookup_service import UserLookupNotFound
@@ -19,25 +20,6 @@ from djangoapp.perfil.permissions import IsAcessoRestrito
 
 
 class FidelidadeStaffRedeemApiView(APIView):
-    """
-    API para resgatar pontos de um utilizador
-
-    Request:
-    POST /api/fidelidade/staff/redeem/
-    {
-        "q": "1234567890",
-        "user_id": 1,
-        "fidelidade_id": 1,
-        "pontos": 100,
-        "code": "123456"
-    }
-
-    Response:
-    {
-        "ok": True,
-        "movement_id": 1
-    }
-    """
     permission_classes = [IsAcessoRestrito]
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = "staff_redeem"
@@ -61,7 +43,6 @@ class FidelidadeStaffRedeemApiView(APIView):
                 status=status.HTTP_404_NOT_FOUND,
             )
 
-        # NEW: fallback to user's default fidelidade if not provided
         fidelidade_id = data.get("fidelidade_id")
         if not fidelidade_id:
             perfil = getattr(target_user, "perfil", None)
@@ -85,7 +66,7 @@ class FidelidadeStaffRedeemApiView(APIView):
                 utilizador=target_user,
                 executed_by=request.user,
                 fidelidade_id=fidelidade_id,
-                pontos=data["pontos"],
+                pontos_milli=int(data["pontos_milli"]),
                 code=data.get("code"),
             )
         except InsufficientPointsError as e:
@@ -93,8 +74,17 @@ class FidelidadeStaffRedeemApiView(APIView):
                 {"error": {"code": "INSUFFICIENT_POINTS", "message": str(e)}},
                 status=status.HTTP_400_BAD_REQUEST,
             )
+        except RedeemDuplicateError as e:
+            return Response(
+                {"error": {"code": "DUPLICATE_REDEEM", "message": str(e)}},
+                status=status.HTTP_409_CONFLICT,
+            )
 
         return Response(
-            {"ok": True, "movement_id": movement.id},
+            {
+                "ok": True,
+                "movement_id": movement.id,
+                "pontos_milli": movement.pontos_milli,
+            },
             status=status.HTTP_201_CREATED,
         )

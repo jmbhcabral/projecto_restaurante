@@ -12,6 +12,17 @@ class StaffUserLookupResponseSerializer(serializers.Serializer):
     numero_cliente = serializers.CharField()
     fidelidade = serializers.DictField()
 
+    # Source of truth
+    saldo_total_milli = serializers.IntegerField()
+    pontos_disponiveis_milli = serializers.IntegerField()
+    pontos_indisponiveis_milli = serializers.IntegerField()
+
+    # UI helpers
+    saldo_total_display = serializers.CharField()
+    pontos_disponiveis_display = serializers.CharField()
+    pontos_indisponiveis_display = serializers.CharField()
+
+    # Backward compatibility (existing clients)
     saldo_total = serializers.CharField()
     pontos_disponiveis = serializers.CharField()
     pontos_indisponiveis = serializers.CharField()

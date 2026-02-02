@@ -9,12 +9,15 @@ from django.utils import timezone
 from djangoapp.fidelidade.ledger import (
     get_days_to_expiry,
     get_expiry_date,
-    get_ledger_balance,
+    get_ledger_balance_milli,
 )
 from djangoapp.fidelidade.models import MovimentoPontos
-from djangoapp.fidelidade.services.ledger_service import (
-    get_user_default_fidelidade,
-)
+from djangoapp.fidelidade.services.ledger_service import get_user_default_fidelidade
+
+
+def _milli_to_decimal_points(milli: int) -> Decimal:
+    # English comment: Convert milli int -> Decimal points (3dp).
+    return (Decimal(int(milli)) / Decimal("1000")).quantize(Decimal("0.001"))
 
 
 def expirar_saldo_utilizador(utilizador, dias_inatividade: int = 45) -> bool:
@@ -23,10 +26,8 @@ def expirar_saldo_utilizador(utilizador, dias_inatividade: int = 45) -> bool:
     if fidelidade is None:
         return False
 
-    saldo_atual = Decimal(str(get_ledger_balance(utilizador, fidelidade=fidelidade))).quantize(
-        Decimal("0.001")
-    )
-    if saldo_atual <= Decimal("0.000"):
+    saldo_atual_milli = int(get_ledger_balance_milli(utilizador, fidelidade=fidelidade))
+    if saldo_atual_milli <= 0:
         return False
 
     dias_para_expirar = get_days_to_expiry(
@@ -56,7 +57,13 @@ def expirar_saldo_utilizador(utilizador, dias_inatividade: int = 45) -> bool:
                 fidelidade=fidelidade,
                 tipo=MovimentoPontos.Tipo.DEBITO_EXP,
                 status=MovimentoPontos.Status.CONFIRMADO,
-                pontos=saldo_atual,
+
+                # New source of truth
+                pontos_milli=saldo_atual_milli,
+
+                # Optional legacy field for compatibility
+                pontos=_milli_to_decimal_points(saldo_atual_milli),
+
                 code=code,
                 source=MovimentoPontos.Source.SYSTEM,
                 criado_em=timezone.now(),

@@ -1,11 +1,11 @@
-# djangoapp/fidelidade/ledger.py
 from __future__ import annotations
 
 from datetime import timedelta
+from decimal import ROUND_HALF_UP, Decimal
 from typing import TYPE_CHECKING, Any, cast
 
 from django.apps import apps
-from django.db.models import Max, Sum
+from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
 if TYPE_CHECKING:
@@ -22,9 +22,43 @@ def _get_movimento_model() -> type["MovimentoPontosModel"]:
     return cast(type["MovimentoPontosModel"], apps.get_model("fidelidade", "MovimentoPontos"))
 
 
-def get_ledger_balance(utilizador, fidelidade=None):
+def _decimal_points_to_milli(value: Decimal) -> int:
+    # English comment: Convert Decimal points (3dp) -> milli integer safely.
+    d = Decimal(value).quantize(Decimal("0.001"), rounding=ROUND_HALF_UP)
+    return int(d * 1000)
+
+
+def _sum_points_milli(qs, *, filter_q: Q) -> int:
     """
-    Saldo de pontos baseado apenas no ledger:
+    English comment:
+    Sum points in milli-units, supporting both:
+    - new field: pontos_milli (int)
+    - legacy field: pontos (Decimal, 3dp), only when pontos_milli is NULL
+    """
+    # New data (fast path)
+    new_sum = (
+        qs.filter(filter_q, pontos_milli__isnull=False)
+        .aggregate(total=Sum("pontos_milli"))
+        .get("total")
+        or 0
+    )
+
+    # Legacy data (fallback)
+    legacy_sum_dec = (
+        qs.filter(filter_q, pontos_milli__isnull=True)
+        .aggregate(total=Sum("pontos"))
+        .get("total")
+        or Decimal("0")
+    )
+
+    legacy_sum_milli = _decimal_points_to_milli(Decimal(legacy_sum_dec))
+
+    return int(new_sum) + int(legacy_sum_milli)
+
+
+def get_ledger_balance_milli(utilizador, fidelidade=None) -> int:
+    """
+    Saldo de pontos (milli-pontos) baseado apenas no ledger:
     (CREDITO + AJUSTE) - (DEBITO_RES + DEBITO_EXP)
     """
     MovimentoPontosCls = _get_movimento_model()
@@ -37,27 +71,21 @@ def get_ledger_balance(utilizador, fidelidade=None):
     if fidelidade is not None:
         qs = qs.filter(fidelidade=fidelidade)
 
-    creditos = (
-        qs.filter(tipo__in=[MovimentoPontos.Tipo.CREDITO, MovimentoPontos.Tipo.AJUSTE])
-        .aggregate(total=Sum("pontos"))
-        .get("total")
-        or 0
+    creditos = _sum_points_milli(
+        qs,
+        filter_q=Q(tipo__in=[MovimentoPontos.Tipo.CREDITO, MovimentoPontos.Tipo.AJUSTE]),
     )
-
-    debitos = (
-        qs.filter(tipo__in=[MovimentoPontos.Tipo.DEBITO_RES, MovimentoPontos.Tipo.DEBITO_EXP])
-        .aggregate(total=Sum("pontos"))
-        .get("total")
-        or 0
+    debitos = _sum_points_milli(
+        qs,
+        filter_q=Q(tipo__in=[MovimentoPontos.Tipo.DEBITO_RES, MovimentoPontos.Tipo.DEBITO_EXP]),
     )
 
     return creditos - debitos
 
 
-def get_today_credited_points(utilizador, fidelidade=None):
+def get_today_credited_points_milli(utilizador, fidelidade=None) -> int:
     """
-    Pontos adicionados HOJE (movimentos CREDITO).
-    Equivalente aos pontos indisponíveis do sistema antigo.
+    Pontos adicionados HOJE (milli-pontos, movimentos CREDITO).
     """
     MovimentoPontosCls = _get_movimento_model()
     MovimentoPontos = MovimentoPontosCls
@@ -72,16 +100,16 @@ def get_today_credited_points(utilizador, fidelidade=None):
     if fidelidade is not None:
         qs = qs.filter(fidelidade=fidelidade)
 
-    return qs.aggregate(total=Sum("pontos"))["total"] or 0
+    return _sum_points_milli(qs, filter_q=Q())  # already filtered qs
 
 
-def get_available_points(utilizador, fidelidade=None):
+def get_available_points_milli(utilizador, fidelidade=None) -> int:
     """
-    Pontos disponíveis para usar:
+    Pontos disponíveis (milli-pontos):
     saldo total - pontos ganhos hoje.
     """
-    saldo_total = get_ledger_balance(utilizador, fidelidade=fidelidade)
-    hoje_indisponivel = get_today_credited_points(utilizador, fidelidade=fidelidade)
+    saldo_total = get_ledger_balance_milli(utilizador, fidelidade=fidelidade)
+    hoje_indisponivel = get_today_credited_points_milli(utilizador, fidelidade=fidelidade)
     return saldo_total - hoje_indisponivel
 
 
@@ -131,6 +159,10 @@ def get_days_to_expiry(utilizador, dias_inatividade=45, fidelidade=None):
 def get_movimentos_pontos(utilizador):
     """
     Lista de movimentos de pontos para um utilizador.
+
+    IMPORTANT:
+    - returns pontos_milli (signed int)
+    - also returns pontos_display (string with 3 decimals)
     """
     MovimentoPontosCls = _get_movimento_model()
     MovimentoPontos = MovimentoPontosCls
@@ -155,22 +187,27 @@ def get_movimentos_pontos(utilizador):
 
     for movimento_raw in qs:
         movimento = cast("MovimentoPontosModel", movimento_raw)
-
         criado_em_local = timezone.localtime(movimento.criado_em)
 
-        # English comment:
-        # Credits created today become available tomorrow (legacy behavior)
+        # English comment: Credits created today become available tomorrow (legacy behavior)
         disponivel_amanha = (
             movimento.tipo == MovimentoPontos.Tipo.CREDITO
             and criado_em_local.date() == today
         )
         expirado = movimento.tipo == MovimentoPontos.Tipo.DEBITO_EXP
 
-        pontos_float = float(movimento.pontos)
-        if movimento.tipo in (MovimentoPontos.Tipo.DEBITO_EXP, MovimentoPontos.Tipo.DEBITO_RES):
-            pontos_valor: object = f"-{pontos_float}"
-        else:
-            pontos_valor = pontos_float
+        # Unified points in milli
+        milli_unsigned = movimento.get_pontos_milli()
+
+        # Sign for debits in output (keep ledger rules unchanged)
+        sign = -1 if movimento.tipo in (MovimentoPontos.Tipo.DEBITO_EXP, MovimentoPontos.Tipo.DEBITO_RES) else 1
+        pontos_milli_signed = int(milli_unsigned) * sign
+
+        # Display "X.YYY" without floats
+        abs_milli = abs(pontos_milli_signed)
+        inteiro = abs_milli // 1000
+        frac = abs_milli % 1000
+        pontos_display = f"-{inteiro}.{frac:03d}" if pontos_milli_signed < 0 else f"{inteiro}.{frac:03d}"
 
         executed_by_label = None
         if getattr(movimento, "executed_by_id", None):
@@ -185,7 +222,13 @@ def get_movimentos_pontos(utilizador):
             {
                 "data": criado_em_local.isoformat(),
                 "tipo": movimento.get_tipo_display(),
-                "pontos": pontos_valor,
+
+                # New: machine-friendly points
+                "pontos_milli": pontos_milli_signed,
+
+                # New: UI-friendly display with 3 decimals
+                "pontos": pontos_display,
+
                 "cor": "orange"
                 if disponivel_amanha
                 else "red"
@@ -210,3 +253,30 @@ def get_movimentos_pontos(utilizador):
         )
 
     return movimentos
+
+
+# --- Backward-compatible wrappers (keep old imports working) ---
+
+def get_ledger_balance(utilizador, fidelidade=None):
+    """
+    Backward compatible: returns Decimal points (3dp) computed from milli points.
+    """
+    milli = get_ledger_balance_milli(utilizador, fidelidade=fidelidade)
+    # English comment: convert milli int -> Decimal with 3 decimals
+    return Decimal(milli) / Decimal("1000")
+
+
+def get_today_credited_points(utilizador, fidelidade=None):
+    """
+    Backward compatible: returns Decimal points (3dp) for 'today credited'.
+    """
+    milli = get_today_credited_points_milli(utilizador, fidelidade=fidelidade)
+    return Decimal(milli) / Decimal("1000")
+
+
+def get_available_points(utilizador, fidelidade=None):
+    """
+    Backward compatible: returns Decimal points (3dp) for available points.
+    """
+    milli = get_available_points_milli(utilizador, fidelidade=fidelidade)
+    return Decimal(milli) / Decimal("1000")
