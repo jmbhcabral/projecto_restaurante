@@ -16,6 +16,7 @@ urlpatterns = [
     path('api/commerce/', include('djangoapp.commerce.api.urls')),
     path('api/commerce/admin/', include('djangoapp.commerce.api.admin_urls')),
     path("api/fidelidade/", include("djangoapp.fidelidade.api.urls")),
+    path("api/progresso/", include("djangoapp.progresso.api.urls")),
     path('admin/', admin.site.urls),
 ] + static(settings.MEDIA_URL,
            document_root=settings.MEDIA_ROOT)

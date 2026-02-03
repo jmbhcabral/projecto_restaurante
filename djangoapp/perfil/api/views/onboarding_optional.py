@@ -6,14 +6,12 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from djangoapp.fidelidade.services.profile_rewards import (
-    try_award_profile_completed_bonus,
-)
 from djangoapp.perfil.models import Perfil
 from djangoapp.perfil.services.onboarding_optional import (
     calc_optional_progress,
     optional_fields_state,
 )
+from djangoapp.progresso.services.engine import evaluate_user_progress
 
 
 class OnboardingOptionalCompleteApiView(APIView):
@@ -69,7 +67,7 @@ class OnboardingOptionalCompleteApiView(APIView):
             perfil.save(update_fields=["onboarding_optional_completed"])
 
             # English comment: award points once after successful completion
-            try_award_profile_completed_bonus(perfil.id, pontos=1)
+            evaluate_user_progress(user=request.user)
 
         return Response(
             {

@@ -65,6 +65,7 @@ INSTALLED_APPS = [
     'djangoapp.app_version',
     'djangoapp.google_reviews',
     'djangoapp.commerce',
+    'djangoapp.progresso',
     'crispy_forms',
 ]
 

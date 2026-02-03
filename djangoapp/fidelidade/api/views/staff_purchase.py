@@ -19,6 +19,7 @@ from djangoapp.fidelidade.services.purchase_service import (
 )
 from djangoapp.fidelidade.services.user_lookup_service import UserLookupNotFound
 from djangoapp.perfil.permissions import IsAcessoRestrito
+from djangoapp.progresso.services.engine import evaluate_user_progress
 from djangoapp.utils.notifications import send_push_notification
 
 
@@ -88,6 +89,7 @@ class FidelidadeStaffPurchaseApiView(APIView):
                 valor_compra=data.get("valor_compra"),
                 fidelidade_id=data.get("fidelidade_id"),
             )
+            evaluate_user_progress(user=target_user)
         except NoFidelidadeError as e:
             return Response(
                 {"error": {"code": "NO_FIDELIDADE", "message": str(e)}},

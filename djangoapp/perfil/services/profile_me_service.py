@@ -9,9 +9,6 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from djangoapp.fidelidade.services.profile_rewards import (
-    try_award_profile_completed_bonus,
-)
 from djangoapp.perfil.errors import CommonErrorCode, DomainError
 from djangoapp.perfil.models import Perfil
 from djangoapp.perfil.services.onboarding_optional import optional_fields_state
@@ -19,6 +16,7 @@ from djangoapp.perfil.services.perfil_service import (
     ensure_perfil_business_defaults,
     refresh_address_capabilities,
 )
+from djangoapp.progresso.services.engine import evaluate_user_progress
 from djangoapp.utils.model_validators import validar_nif
 
 User = get_user_model()
@@ -164,22 +162,24 @@ def update_me_profile(*, user: User, payload: dict[str, Any]) -> ProfileMeUpdate
             "telemovel",
             "data_nascimento",
             "onboarding_optional_completed",
-            "tipo_fidelidade",
+            "tipo_fidelidade_id",
         ])
         perfil.usuario.refresh_from_db(fields=["first_name", "last_name"])
 
         maybe_complete_optional_onboarding(perfil)
 
-    return ProfileMeUpdateResult(
-        user_updated=sorted(user_updated),
-        perfil_updated=sorted(perfil_updated),
-    )
+        # English comment: Re-evaluate progress only if relevant fields changed.
+        relevant = bool(
+            user_updated.intersection({"first_name", "last_name"})
+            or perfil_updated.intersection({"telemovel", "data_nascimento"})
+        )
+        if relevant:
+            evaluate_user_progress(user=perfil.usuario)
 
 
 def maybe_complete_optional_onboarding(perfil: Perfil) -> bool:
     """
     Returns True if it marked onboarding_optional_completed now.
-    Awarding points is idempotent inside try_award_profile_completed_bonus().
     """
     if perfil.onboarding_optional_completed:
         return False
@@ -191,6 +191,4 @@ def maybe_complete_optional_onboarding(perfil: Perfil) -> bool:
 
     perfil.onboarding_optional_completed = True
     perfil.save(update_fields=["onboarding_optional_completed"])
-
-    try_award_profile_completed_bonus(perfil.id, pontos=1)
     return True
