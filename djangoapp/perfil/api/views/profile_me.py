@@ -38,11 +38,28 @@ class ProfileMeApiView(APIView):
 
         result = update_me_profile(user=request.user, payload=s.validated_data)
 
+        optional_payload = None
+        if result.optional_onboarding is not None:
+            optional_payload = {
+                "completed": result.optional_onboarding.completed,
+                "completed_now": result.optional_onboarding.completed_now,
+            }
+
+        reward_payload = None
+        if result.optional_onboarding is not None:
+            reward_payload = {
+                "awarded": result.optional_onboarding.awarded_now,
+                "points_milli": result.optional_onboarding.reward_points_milli,
+                "code": result.optional_onboarding.reward_code,
+            }
+
         return Response(
             {
                 "status": "updated",
                 "user_updated": result.user_updated,
                 "perfil_updated": result.perfil_updated,
+                "optional_onboarding": optional_payload,
+                "reward": reward_payload,
             },
             status=status.HTTP_200_OK,
         )

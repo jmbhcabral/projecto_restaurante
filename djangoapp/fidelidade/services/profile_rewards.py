@@ -1,8 +1,6 @@
 # djangoapp/fidelidade/services/profile_rewards.py
 from __future__ import annotations
 
-from decimal import Decimal
-
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -32,7 +30,6 @@ def try_award_profile_completed_bonus(perfil_id: int, pontos_milli: int = 1000) 
     Points are stored in milli-units:
     - 1.000 points => 1000
     """
-    # Lock only Perfil (+ usuario is safe because it's not nullable)
     perfil = (
         Perfil.objects.select_for_update()
         .select_related("usuario")
@@ -48,7 +45,7 @@ def try_award_profile_completed_bonus(perfil_id: int, pontos_milli: int = 1000) 
         .get(id=perfil_id)
     )
 
-    # Avoid JOIN under FOR UPDATE: use FK id
+    # English comment: bonus only makes sense when user belongs to a loyalty program.
     if not perfil.tipo_fidelidade_id:
         return False
 
@@ -58,7 +55,7 @@ def try_award_profile_completed_bonus(perfil_id: int, pontos_milli: int = 1000) 
     pontos_milli_int = int(pontos_milli)
     if pontos_milli_int <= 0:
         # English comment: defensive guard; bonus must be positive.
-        pontos_milli_int=(Decimal(pontos_milli_int) / Decimal("1000")).quantize(Decimal("0.001")),
+        return False
 
     try:
         MovimentoPontos.objects.create(
@@ -67,10 +64,8 @@ def try_award_profile_completed_bonus(perfil_id: int, pontos_milli: int = 1000) 
             tipo=MovimentoPontos.Tipo.CREDITO,
             status=MovimentoPontos.Status.CONFIRMADO,
             pontos_milli=pontos_milli_int,
-
             # Optional legacy field for compatibility (can be removed later)
             pontos=(pontos_milli_int / 1000),
-
             code=PROFILE_COMPLETED_BONUS,
             source=MovimentoPontos.Source.USER,
             executed_by=None,
