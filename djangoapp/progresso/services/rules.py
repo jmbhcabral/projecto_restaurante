@@ -7,8 +7,7 @@ from typing import Any, TypedDict
 from django.db.models import Sum
 from django.db.models.query import QuerySet
 
-from djangoapp.fidelidade.models import MovimentoPontos
-from djangoapp.perfil.models import Perfil
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 
 
 class Window(TypedDict, total=False):
@@ -45,36 +44,6 @@ def _apply_window(qs: QuerySet, window: Window | None) -> QuerySet:
 
 
 def rule_signup(*, user, rule: dict[str, Any]) -> RuleResult:
-    return RuleResult(achieved=True, progress=100, data={})
-
-
-def rule_profile_completed(*, user, rule: dict[str, Any]) -> RuleResult:
-    missing: list[str] = []
-
-    if not _norm_str(getattr(user, "first_name", "")):
-        missing.append("first_name")
-    if not _norm_str(getattr(user, "last_name", "")):
-        missing.append("last_name")
-
-    try:
-        perfil = Perfil.objects.only("telemovel", "data_nascimento").get(usuario=user)
-    except Perfil.DoesNotExist:
-        missing.extend(["telemovel", "data_nascimento"])
-        return RuleResult(achieved=False, progress=0, data={"missing": missing})
-
-    if not _norm_str(perfil.telemovel):
-        missing.append("telemovel")
-    if not perfil.data_nascimento:
-        missing.append("data_nascimento")
-
-    total = 4
-    done = total - len(missing)
-    progress = int((done / total) * 100)
-    progress = max(0, min(100, progress))
-
-    if missing:
-        return RuleResult(achieved=False, progress=progress, data={"missing": missing})
-
     return RuleResult(achieved=True, progress=100, data={})
 
 

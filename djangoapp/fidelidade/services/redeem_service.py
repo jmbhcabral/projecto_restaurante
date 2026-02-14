@@ -8,7 +8,8 @@ from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from djangoapp.fidelidade.ledger import get_available_points_milli
-from djangoapp.fidelidade.models import Fidelidade, MovimentoPontos
+from djangoapp.fidelidade.models.legacy_models import Fidelidade
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 
 User = get_user_model()
 

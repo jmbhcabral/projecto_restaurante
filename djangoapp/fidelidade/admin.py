@@ -1,17 +1,19 @@
+
+from .admin_loyalty import *  # noqa
 from django.contrib import admin
 
-from djangoapp.fidelidade.models import (
+from djangoapp.fidelidade.models.legacy_models import (
     ComprasFidelidade,
     Fidelidade,
-    FidelidadeAuditRead,
-    MovimentoPontos,
-    NotificacaoAutomatica,
     OfertasFidelidade,
     Perguntas,
     ProdutoFidelidadeIndividual,
     RespostaFidelidade,
     Respostas,
 )
+from djangoapp.fidelidade.models.fidelidade_audit_read import FidelidadeAuditRead
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
+from djangoapp.fidelidade.models.notificacao_automatica import NotificacaoAutomatica
 
 
 @admin.register(Fidelidade)

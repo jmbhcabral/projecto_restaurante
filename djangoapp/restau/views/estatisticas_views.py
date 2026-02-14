@@ -3,7 +3,7 @@ from django.contrib.auth.models import User
 from django.db import models
 from django.shortcuts import render
 
-from djangoapp.fidelidade.models import MovimentoPontos
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 
 
 @login_required

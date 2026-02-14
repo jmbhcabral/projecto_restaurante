@@ -8,7 +8,7 @@ from decimal import ROUND_HALF_UP, Decimal
 from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
-from djangoapp.fidelidade.models import MovimentoPontos
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 
 
 def get_user_default_fidelidade(utilizador):

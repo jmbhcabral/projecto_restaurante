@@ -9,7 +9,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
 from djangoapp.fidelidade.forms import FidelidadeForm, ProdutoFidelidadeIndividualForm
-from djangoapp.fidelidade.models import Fidelidade, ProdutoFidelidadeIndividual
+from djangoapp.fidelidade.models.legacy_models import (
+    Fidelidade,
+    ProdutoFidelidadeIndividual,
+)
 from djangoapp.restau.models import Category, SubCategory
 from djangoapp.utils.model_validators import calcular_pontos
 

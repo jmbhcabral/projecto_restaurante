@@ -12,7 +12,7 @@ from django.db.models import Q
 from django.forms import ValidationError
 from django.utils import timezone
 
-from djangoapp.fidelidade.models import Fidelidade, RespostaFidelidade
+from djangoapp.fidelidade.models.legacy_models import Fidelidade, RespostaFidelidade
 from djangoapp.utils.model_validators import validar_nif
 
 User = settings.AUTH_USER_MODEL

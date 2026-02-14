@@ -7,7 +7,7 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from djangoapp.fidelidade.models import NotificacaoAutomatica
+from djangoapp.fidelidade.models.notificacao_automatica import NotificacaoAutomatica
 from djangoapp.fidelidade.services import expirar_saldo_utilizador
 from djangoapp.fidelidade.services_notificacoes import send_email_notification
 from djangoapp.fidelidade.utils_notifications import (

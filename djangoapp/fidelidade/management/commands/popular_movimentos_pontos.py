@@ -2,11 +2,11 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
-from djangoapp.fidelidade.models import (
+from djangoapp.fidelidade.models.legacy_models import (
     ComprasFidelidade,
-    MovimentoPontos,
     OfertasFidelidade,
 )
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 
 BATCH_SIZE = 500
 

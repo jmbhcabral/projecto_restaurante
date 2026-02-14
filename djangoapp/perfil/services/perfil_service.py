@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from django.db import connection, transaction
 from django.utils import timezone
 
+from djangoapp.fidelidade.services.defaults import get_default_fidelidade
 from djangoapp.perfil.models import Morada, Perfil
 
 SEQ_NAME = "perfil_numero_cliente_seq"
@@ -42,17 +43,24 @@ def ensure_perfil_business_defaults(perfil: Perfil) -> Perfil:
         perfil.numero_cliente = res.numero_cliente
         updated = True
 
-    # Tipo fidelidade derivado do estudante (barato e determinístico)
-    expected_tipo = perfil.estudante.tipo_fidelidade if perfil.estudante else None
-    if perfil.tipo_fidelidade_id != (expected_tipo.id if expected_tipo else None):
-        perfil.tipo_fidelidade = expected_tipo
-        updated = True
+    # Loyalty type:
+    # English comment: If estudante exists, derive tipo_fidelidade from it.
+    # Otherwise, keep existing value; if missing, set DEFAULT.
+    if perfil.estudante_id:
+        expected_tipo = perfil.estudante.tipo_fidelidade
+        if expected_tipo and perfil.tipo_fidelidade_id != expected_tipo.id:
+            perfil.tipo_fidelidade = expected_tipo
+            updated = True
+    else:
+        if perfil.tipo_fidelidade_id is None:
+            perfil.tipo_fidelidade = get_default_fidelidade()
+            updated = True
 
     # Flags capabilities (derivadas)
     has_nif = bool(perfil.nif)
-    perfil.has_valid_nif = bool(perfil.nif)  # validação “real” é no serializer/form
-    # se quiseres só marcar true se nif for válido, faz isso no serializer e grava no perfil.
-    updated = True if perfil.has_valid_nif != has_nif else updated
+    if perfil.has_valid_nif != has_nif:
+        perfil.has_valid_nif = has_nif
+        updated = True
 
     if updated:
         perfil.updated_at = timezone.now()

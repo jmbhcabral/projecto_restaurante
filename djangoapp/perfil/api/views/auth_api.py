@@ -2,6 +2,8 @@
 # djangoapp/perfil/views/auth_api.py
 from __future__ import annotations
 
+import logging
+
 from django.contrib.auth import login, logout
 from rest_framework import status
 from rest_framework.permissions import AllowAny, IsAuthenticated
@@ -15,6 +17,8 @@ from djangoapp.perfil.api.serializers.auth import (
     SignupStartSerializer,
     SignupVerifySerializer,
 )
+
+logger = logging.getLogger(__name__)
 
 
 class SignupStartApiView(APIView):
@@ -56,6 +60,7 @@ class SignupVerifyApiView(APIView):
         serializer = SignupVerifySerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
         result = serializer.save()
+        logger.info("signup_verify: result", extra={"result": result})
 
         return Response(
             {

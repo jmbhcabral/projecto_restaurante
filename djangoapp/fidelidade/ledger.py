@@ -9,7 +9,9 @@ from django.db.models import Max, Q, Sum
 from django.utils import timezone
 
 if TYPE_CHECKING:
-    from djangoapp.fidelidade.models import MovimentoPontos as MovimentoPontosModel
+    from djangoapp.fidelidade.models.movimento_pontos import (
+        MovimentoPontos as MovimentoPontosModel,
+    )
 else:
     MovimentoPontosModel = Any  # type: ignore[misc,assignment]
 
@@ -179,7 +181,7 @@ def get_movimentos_pontos_milli(utilizador):
                 MovimentoPontos.Tipo.AJUSTE,
             ],
         )
-        .select_related("executed_by")
+        .select_related("executed_by", "applied_policy")
         .order_by("-criado_em")
     )
 
@@ -247,6 +249,9 @@ def get_movimentos_pontos_milli(utilizador):
                 "fidelidade_id": movimento.fidelidade_id,
                 "purchase_total_cents": getattr(movimento, "purchase_total_cents", None),
                 "purchase_currency": getattr(movimento, "purchase_currency", None),
+                "applied_policy_code": getattr(getattr(movimento, "applied_policy", None), "code", None),
+                "applied_policy_title": getattr(getattr(movimento, "applied_policy", None), "title", None),
+                "was_fallback": bool(getattr(movimento, "was_fallback", False)),
                 # Se quiseres default "EUR" quando há cents:
                 # "purchase_currency": (
                 #     getattr(movimento, "purchase_currency", None)

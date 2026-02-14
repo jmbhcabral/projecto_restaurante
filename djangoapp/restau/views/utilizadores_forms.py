@@ -13,7 +13,7 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from djangoapp.fidelidade.forms import ComprasFidelidadeForm, OfertasFidelidadeForm
-from djangoapp.fidelidade.models import ComprasFidelidade
+from djangoapp.fidelidade.models.legacy_models import ComprasFidelidade
 from djangoapp.fidelidade.services import registar_compra, registar_oferta
 from djangoapp.perfil.views.perfil_api import send_push_notification
 from djangoapp.utils.model_validators import (

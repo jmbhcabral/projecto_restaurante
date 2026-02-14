@@ -14,7 +14,7 @@ from rest_framework.permissions import AllowAny, IsAdminUser, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from djangoapp.fidelidade.models import RespostaFidelidade
+from djangoapp.fidelidade.models.legacy_models import RespostaFidelidade
 from djangoapp.perfil.models import Notification, Perfil, PushNotificationToken
 from djangoapp.perfil.serializers import (
     CancelRegistrationSerializer,

@@ -11,7 +11,7 @@ from djangoapp.fidelidade.ledger import (
     get_expiry_date,
     get_ledger_balance_milli,
 )
-from djangoapp.fidelidade.models import MovimentoPontos
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 from djangoapp.fidelidade.services.ledger_service import get_user_default_fidelidade
 
 

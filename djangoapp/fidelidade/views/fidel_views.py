@@ -9,7 +9,11 @@ from django.db import models
 from django.shortcuts import get_object_or_404, redirect, render
 
 from djangoapp.fidelidade.forms import ComprasFidelidadeForm, OfertasFidelidadeForm
-from djangoapp.fidelidade.models import ComprasFidelidade, Fidelidade, OfertasFidelidade
+from djangoapp.fidelidade.models.legacy_models import (
+    ComprasFidelidade,
+    Fidelidade,
+    OfertasFidelidade,
+)
 
 
 def fidelidades(request):

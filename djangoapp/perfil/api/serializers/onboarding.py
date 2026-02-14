@@ -6,7 +6,8 @@ from typing import Any
 from django.utils import timezone
 from rest_framework import serializers
 
-from djangoapp.fidelidade.models import RespostaFidelidade
+from djangoapp.fidelidade.models.legacy_models import RespostaFidelidade
+from djangoapp.fidelidade.services.defaults import get_default_fidelidade
 from djangoapp.perfil.constants import QUESTION_CODE_STUDENT
 from djangoapp.perfil.models import Perfil
 
@@ -34,27 +35,27 @@ class OnboardingRequiredSerializer(serializers.Serializer):
 
         resposta_fidelidade: RespostaFidelidade = self.validated_data["estudante"]
 
+        updated_fields: list[str] = []
+
         # 1) Store the answer
         perfil.estudante = resposta_fidelidade
+        updated_fields.append("estudante")
 
-        # 2) Assign loyalty type derived from the answer
-        perfil.tipo_fidelidade = resposta_fidelidade.tipo_fidelidade
+        # 2) Assign loyalty type from default if not set
+        if perfil.tipo_fidelidade_id is None:
+            perfil.tipo_fidelidade = get_default_fidelidade()
+            updated_fields.append("tipo_fidelidade")
 
         # 3) Mark onboarding as completed (blocking)
         perfil.onboarding_required_completed = True
+        updated_fields.append("onboarding_required_completed")
 
         # 4) Store terms acceptance timestamp
         if perfil.terms_accepted_at is None:
             perfil.terms_accepted_at = timezone.now()
+            updated_fields.append("terms_accepted_at")
 
-        perfil.save(
-            update_fields=[
-                "estudante",
-                "tipo_fidelidade",
-                "onboarding_required_completed",
-                "terms_accepted_at",
-            ]
-        )
+        perfil.save(update_fields=updated_fields)
         return perfil
 
 

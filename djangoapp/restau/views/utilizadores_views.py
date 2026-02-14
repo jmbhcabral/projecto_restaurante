@@ -7,7 +7,10 @@ from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 
 from djangoapp.fidelidade.ledger import get_movimentos_pontos
-from djangoapp.fidelidade.models import ComprasFidelidade, OfertasFidelidade
+from djangoapp.fidelidade.models.legacy_models import (
+    ComprasFidelidade,
+    OfertasFidelidade,
+)
 from djangoapp.perfil.models import Perfil
 from djangoapp.utils.model_validators import (
     calcular_total_pontos,

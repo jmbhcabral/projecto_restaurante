@@ -16,7 +16,8 @@ from djangoapp.fidelidade.api.serializers.staff_movements import (
     StaffMovementsQuerySerializer,
 )
 from djangoapp.fidelidade.api.utils import resolve_target_user
-from djangoapp.fidelidade.models import FidelidadeAuditRead, MovimentoPontos
+from djangoapp.fidelidade.models.fidelidade_audit_read import FidelidadeAuditRead
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 from djangoapp.fidelidade.services.user_lookup_service import UserLookupNotFound
 from djangoapp.perfil.permissions import IsAcessoRestrito
 from djangoapp.utils.request_meta import get_client_ip, get_user_agent

@@ -4,7 +4,7 @@ from __future__ import annotations
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from djangoapp.fidelidade.models import MovimentoPontos
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 from djangoapp.perfil.models import Perfil
 
 

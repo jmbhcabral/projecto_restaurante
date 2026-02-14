@@ -9,7 +9,9 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from djangoapp.fidelidade.models import Fidelidade, MovimentoPontos
+from djangoapp.fidelidade.models.legacy_models import Fidelidade
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
+from djangoapp.fidelidade.services.loyalty_resolver import resolve_loyalty_context
 from djangoapp.utils.scanner_input_interpreter import interpretar_dados
 
 User = get_user_model()
@@ -48,32 +50,34 @@ def money_to_cents(value: str | Decimal) -> int:
     return int(d * 100)
 
 
-def calc_points_milli_from_cents(total_cents: int, desconto_percent: int) -> int:
+def calc_points_milli_from_cents_rate_milli(total_cents: int, cashback_rate_milli: int) -> int:
     """
     English comment:
-    Points rule: points = euros * desconto/100
-    Store points as milli-units (x1000).
-    Since euros = cents/100:
-      pontos_milli = cents * desconto / 10
-    Use integer rounding (half up) for safety.
+    cashback_rate_milli: 70 => 7.0%
+    points_milli = cents * rate_milli / 100
+
+    Example:
+      1000 cents * 70 / 100 = 700 milli => 0.700 points
+    Half-up rounding for positive ints.
     """
     if total_cents <= 0:
         return 0
 
-    d = int(desconto_percent)
-    if d <= 0:
+    r = int(cashback_rate_milli)
+    if r <= 0:
         return 0
 
     # Defensive clamp (avoid weird config values)
-    if d > 100:
-        d = 100
+    if r > 1000:  # 100.0%
+        r = 1000
 
-    numerator = total_cents * d
-    return (numerator + 5) // 10  # half-up for positive ints
+    numerator = total_cents * r
+    # divide by 100 with half-up rounding
+    return (numerator + 50) // 100
 
 
 def points_milli_to_decimal(pontos_milli: int) -> Decimal:
-    # English comment: Convert milli int -> Decimal with 3 decimals (e.g., 1990 -> 1.990).
+    # English comment: Convert milli int -> Decimal with 3 decimals (e.g., 700 -> 0.700).
     return (Decimal(int(pontos_milli)) / Decimal("1000")).quantize(Decimal("0.001"))
 
 
@@ -86,6 +90,7 @@ def register_purchase_staff(
     valor_compra: Decimal | None,
     fidelidade_id: int | None = None,
 ) -> PurchaseResult:
+    # 1) Resolve "program" (legacy Fidelidade) like today
     if fidelidade_id is not None:
         fidelidade = Fidelidade.objects.get(pk=fidelidade_id)
     else:
@@ -98,6 +103,7 @@ def register_purchase_staff(
 
         fidelidade = tipo_fidelidade
 
+    # 2) Parse purchase value + build idempotency code
     code: str
     compra_val: Decimal
 
@@ -128,9 +134,17 @@ def register_purchase_staff(
     compra_val = compra_val.quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
     purchase_total_cents = money_to_cents(compra_val)
 
-    pontos_milli = calc_points_milli_from_cents(purchase_total_cents, fidelidade.desconto)
+    # 3) Resolve effective policy for this user at this moment (plan/window/rules)
+    now = timezone.now()
+    ctx = resolve_loyalty_context(target_user, now=now)
+
+    cashback_rate_milli = int(ctx.policy.cashback_rate_milli)
+
+    # 4) Calculate points based on policy (NOT on fidelidade.desconto anymore)
+    pontos_milli = calc_points_milli_from_cents_rate_milli(purchase_total_cents, cashback_rate_milli)
     pontos_decimal = points_milli_to_decimal(pontos_milli)
 
+    # 5) Create ledger movement with audit fields applied_policy/was_fallback
     try:
         mov = MovimentoPontos.objects.create(
             utilizador=target_user,
@@ -144,13 +158,16 @@ def register_purchase_staff(
             code=code,
             source=MovimentoPontos.Source.STAFF,
             executed_by=executed_by,
-            criado_em=timezone.now(),
+            criado_em=now,
+            applied_policy=ctx.policy,
+            was_fallback=bool(ctx.was_fallback),
         )
     except IntegrityError:
         raise PurchaseDuplicateError("Uma compra com este código já foi registada.")
 
+    # 6) Touch profile activity
     perfil = target_user.perfil
-    perfil.ultima_actividade = timezone.now()
+    perfil.ultima_actividade = now
     perfil.save(update_fields=["ultima_actividade"])
 
     return PurchaseResult(

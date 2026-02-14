@@ -14,7 +14,6 @@ from djangoapp.progresso.services.reward_grants import grant_points_once
 
 RULE_HANDLERS = {
     "signup": rules_module.rule_signup,
-    "profile_completed": rules_module.rule_profile_completed,
     "purchase_count": rules_module.rule_purchase_count,
     "lifetime_spend_cents": rules_module.rule_lifetime_spend_cents,
     # "checkin_count": ... (quando implementares checkins de verdade)

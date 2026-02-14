@@ -6,11 +6,12 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from djangoapp.fidelidade.models import RespostaFidelidade
+from djangoapp.fidelidade.models.legacy_models import RespostaFidelidade
 from djangoapp.perfil.api.serializers.onboarding import (
     OnboardingRequiredSerializer,
     StudentOptionSerializer,
 )
+from djangoapp.perfil.constants import QUESTION_CODE_STUDENT
 from djangoapp.perfil.models import Perfil
 
 
@@ -22,10 +23,10 @@ class OnboardingCompleteApiView(APIView):
 
     def post(self, request):
         with transaction.atomic():
-            perfil = (
+            perfil, _ = (
                 Perfil.objects
                 .select_for_update()
-                .get(usuario=request.user)
+                .get_or_create(usuario=request.user)
             )
 
             if perfil.onboarding_required_completed:
@@ -52,7 +53,6 @@ class OnboardingCompleteApiView(APIView):
         )
 
 
-QUESTION_CODE_STUDENT = "student_status"
 
 class OnboardingStudentOptionsApiView(APIView):
     """

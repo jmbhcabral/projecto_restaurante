@@ -1,4 +1,17 @@
 # djangoapp/fidelidade/management/commands/backfill_pontos_milli.py
+
+"""
+    Commando para backfill do campo MovimentoPontos.pontos_milli a partir do campo MovimentoPontos.pontos (Decimal 3dp).
+
+    Usage:
+        python manage.py backfill_pontos_milli --batch-size 5000 --dry-run --max-batches 10 --start-after-id 0
+
+    Options:
+        --batch-size: Tamanho do batch para processar (default: 5000)
+        --dry-run: Não fazer alterações no banco de dados (default: False)
+        --max-batches: Número máximo de batches para processar (default: 0)
+        --start-after-id: ID inicial para começar a processar (default: 0)
+"""
 from __future__ import annotations
 
 from decimal import ROUND_HALF_UP, Decimal
@@ -7,7 +20,7 @@ from typing import Any
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from djangoapp.fidelidade.models import MovimentoPontos
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 
 
 def decimal_points_to_milli(value: Decimal) -> int:
