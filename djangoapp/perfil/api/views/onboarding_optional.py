@@ -39,6 +39,11 @@ class OnboardingOptionalCompleteApiView(APIView):
 
             # English comment: if not complete, block reward claim
             if missing:
+                print("Onboarding optional complete API view: Is missing.")
+                print("Onboarding opcional incompleto.")
+                print("missing: ", missing)
+                print("progress: ", progress)
+                print("onboarding_optional_completed: ", perfil.onboarding_optional_completed)
                 return Response(
                     {
                         "detail": "Onboarding opcional incompleto.",
@@ -54,13 +59,20 @@ class OnboardingOptionalCompleteApiView(APIView):
                 reward_points_milli=1000,
             )
 
+            print("Onboarding optional complete API view: Is complete.")
+            print("Onboarding opcional completo.")
+            print("result: ", result)
+            print("awarded_now: ", result.awarded_now)
+            print("reward_points_milli: ", result.reward_points_milli)
+            print("code: ", result.reward_code)
+
         return Response(
             {
                 "onboarding_optional_completed": True,
                 "optional_progress": 100,
                 "reward": {
                     "awarded": bool(result.awarded_now),
-                    "points_milli": int(result.reward_points_milli),
+                    "points_milli": int(result.reward_points_milli) if result.awarded_now else 0,
                     "code": PROFILE_COMPLETED_BONUS,
                 },
             },

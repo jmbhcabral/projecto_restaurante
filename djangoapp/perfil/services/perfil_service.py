@@ -34,42 +34,47 @@ def allocate_customer_number() -> CustomerNumberResult:
 def ensure_perfil_business_defaults(perfil: Perfil) -> Perfil:
     """
     Garante invariantes do negócio que DEVEM existir no Perfil.
-    """
-    updated = False
 
-    # Numero de cliente (seguro)
+    Invariantes:
+    - numero_cliente existe
+    - tipo_fidelidade:
+        - se estudante existe -> deriva da resposta
+        - senão -> mantém o que tem; se vazio -> DEFAULT
+    - has_valid_nif acompanha presença de nif (validação real pode ser noutro lado)
+    """
+    update_fields: list[str] = []
+
+    # 1) Número de cliente
     if not perfil.numero_cliente:
         res = allocate_customer_number()
         perfil.numero_cliente = res.numero_cliente
-        updated = True
+        update_fields.append("numero_cliente")
 
-    # Loyalty type:
-    # English comment: If estudante exists, derive tipo_fidelidade from it.
-    # Otherwise, keep existing value; if missing, set DEFAULT.
+    # 2) Tipo fidelidade
     if perfil.estudante_id:
         expected_tipo = perfil.estudante.tipo_fidelidade
+        # English comment: Only write if we actually have a derived type and it's different.
         if expected_tipo and perfil.tipo_fidelidade_id != expected_tipo.id:
             perfil.tipo_fidelidade = expected_tipo
-            updated = True
+            update_fields.append("tipo_fidelidade")
     else:
+        # English comment: DO NOT wipe existing tipo_fidelidade when estudante is None.
+        # Only set DEFAULT when missing.
         if perfil.tipo_fidelidade_id is None:
             perfil.tipo_fidelidade = get_default_fidelidade()
-            updated = True
+            update_fields.append("tipo_fidelidade")
 
-    # Flags capabilities (derivadas)
-    has_nif = bool(perfil.nif)
+    # 3) Flags derivadas
+    has_nif = bool((perfil.nif or "").strip())
     if perfil.has_valid_nif != has_nif:
         perfil.has_valid_nif = has_nif
-        updated = True
+        update_fields.append("has_valid_nif")
 
-    if updated:
+    # 4) Persistência mínima
+    if update_fields:
         perfil.updated_at = timezone.now()
-        perfil.save(update_fields=[
-            "numero_cliente",
-            "tipo_fidelidade",
-            "has_valid_nif",
-            "updated_at",
-        ])
+        update_fields.append("updated_at")
+        perfil.save(update_fields=update_fields)
 
     return perfil
 

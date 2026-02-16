@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from django.db import transaction
 
 from djangoapp.fidelidade.constants import PROFILE_COMPLETED_BONUS
+from djangoapp.fidelidade.services.ledger_service import get_user_default_fidelidade
 from djangoapp.fidelidade.services.profile_rewards import (
     try_award_profile_completed_bonus,
 )
@@ -60,12 +61,25 @@ def ensure_optional_onboarding_completed_and_rewarded(
         completed_now = True
 
     awarded_now = False
+
+    if not perfil.tipo_fidelidade_id:
+        perfil.tipo_fidelidade = get_user_default_fidelidade()
+        perfil.save(update_fields=["tipo_fidelidade"])
+
     if is_complete:
         awarded_now = try_award_profile_completed_bonus(
             perfil_id=perfil.id,
             pontos_milli=reward_points_milli,
         )
-
+    print("try_award_profile_completed_bonus: ")
+    print("awarded_now: ", awarded_now)
+    print("reward_points_milli: ", reward_points_milli)
+    print("is_complete: ", is_complete)
+    print("awarded_now: ", awarded_now)
+    print("reward_points_milli: ", reward_points_milli)
+    print("reward_code: ", PROFILE_COMPLETED_BONUS)
+    print("completed: ", bool(perfil.onboarding_optional_completed) if is_complete else False)
+    print("completed_now: ", completed_now)
     return OptionalOnboardingAwardResult(
         completed=bool(perfil.onboarding_optional_completed) if is_complete else False,
         completed_now=completed_now,

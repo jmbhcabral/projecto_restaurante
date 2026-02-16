@@ -180,6 +180,12 @@ def update_me_profile(*, user: User, payload: dict[str, Any]) -> ProfileMeUpdate
             perfil_id=perfil.id,
             reward_points_milli=1000,
         )
+    print("update_me_profile: ")
+    print("optional_result: ", optional_result)
+    print("optional_result.awarded_now: ", optional_result.awarded_now)
+    print("optional_result.reward_points_milli: ", optional_result.reward_points_milli)
+    print("optional_result.reward_code: ", optional_result.reward_code)
+    print("optional_result.completed: ", optional_result.completed)
 
     return ProfileMeUpdateResult(
         user_updated=sorted(user_updated),
