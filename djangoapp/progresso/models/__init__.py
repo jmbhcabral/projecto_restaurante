@@ -1,5 +1,7 @@
 # djangoapp/progresso/models/__init__.py
 from .achievement_level import AchievementLevel
+from .leaderboard_entry import LeaderboardEntry
+from .leaderboard_snapshot import LeaderboardSnapshot
 from .progress_reward import ProgressReward
 from .user_achievement import AchievementStatus, UserAchievement
 from .user_progress import UserProgress
@@ -12,4 +14,6 @@ __all__ = [
     "AchievementStatus",
     "UserProgress",
     "XpGrant",
+    "LeaderboardSnapshot",
+    "LeaderboardEntry",
 ]

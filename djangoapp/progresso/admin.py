@@ -4,6 +4,8 @@ from __future__ import annotations
 from django.contrib import admin
 
 from djangoapp.progresso.models.achievement_level import AchievementLevel
+from djangoapp.progresso.models.leaderboard_entry import LeaderboardEntry
+from djangoapp.progresso.models.leaderboard_snapshot import LeaderboardSnapshot
 from djangoapp.progresso.models.progress_reward import ProgressReward
 from djangoapp.progresso.models.user_achievement import UserAchievement
 from djangoapp.progresso.models.user_progress import UserProgress
@@ -73,3 +75,25 @@ class XpGrantAdmin(admin.ModelAdmin):
         ("Core", {"fields": ("user", "xp", "source_code")}),
         ("Audit", {"fields": ("created_at",)}),
     )
+
+@admin.register(LeaderboardSnapshot)
+class LeaderboardSnapshotAdmin(admin.ModelAdmin):
+    list_display = ("period_kind", "period_start", "period_end", "metric", "eligible_min_cents", "generated_at")
+    list_filter = ("period_kind", "metric")
+    ordering = ("-generated_at",)
+    readonly_fields = ("generated_at",)
+    search_fields = ("period_kind", "metric")  # required for autocomplete
+    fieldsets = (
+        ("Period", {"fields": ("period_kind", "period_start", "period_end")}),
+        ("Config", {"fields": ("metric", "eligible_min_cents")}),
+        ("Audit", {"fields": ("generated_at",)}),
+    )
+
+
+@admin.register(LeaderboardEntry)
+class LeaderboardEntryAdmin(admin.ModelAdmin):
+    list_display = ("snapshot", "user", "rank", "percentile", "total_cents")
+    list_filter = ("snapshot__period_kind",)
+    search_fields = ("user__email", "user__username")
+    ordering = ("snapshot", "rank")
+    autocomplete_fields = ("user", "snapshot")
