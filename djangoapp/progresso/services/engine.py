@@ -11,16 +11,23 @@ from djangoapp.progresso.models import (
 )
 from djangoapp.progresso.services import rules as rules_module
 from djangoapp.progresso.services.reward_grants import grant_points_once
+from djangoapp.progresso.services.windows import resolve_window_from_rule
 
 RULE_HANDLERS = {
     "signup": rules_module.rule_signup,
     "purchase_count": rules_module.rule_purchase_count,
     "lifetime_spend_cents": rules_module.rule_lifetime_spend_cents,
-    # "checkin_count": ... (quando implementares checkins de verdade)
+    "distinct_purchase_days": rules_module.rule_distinct_purchase_days,
+    "lunch_and_dinner_same_day": rules_module.rule_lunch_and_dinner_same_day,
 }
 
-# English comment: Only these rule types should respect starts_at/ends_at windows.
-WINDOWED_RULE_TYPES = {"purchase_count", "lifetime_spend_cents"}
+# Only these rule types should respect starts_at/ends_at windows.
+WINDOWED_RULE_TYPES = {
+    "purchase_count",
+    "lifetime_spend_cents",
+    "distinct_purchase_days",
+    "lunch_and_dinner_same_day",
+}
 
 
 @transaction.atomic
@@ -53,12 +60,16 @@ def evaluate_user_progress(*, user) -> None:
             ua.save(update_fields=["status", "progress", "data", "updated_at"])
             continue
 
-        # English comment: For event-based rules, apply the time window configured in the level (starts_at/ends_at).
+        # For event-based rules, apply the time window configured in the level (starts_at/ends_at).
         if rule_type in WINDOWED_RULE_TYPES:
-            window = {"starts_at": getattr(lvl, "starts_at", None), "ends_at": getattr(lvl, "ends_at", None)}
+            tw = resolve_window_from_rule(
+                rule=rule,
+                fallback_starts_at=getattr(lvl, "starts_at", None),
+                fallback_ends_at=getattr(lvl, "ends_at", None),
+            )
+            window = {"starts_at": tw.starts_at, "ends_at": tw.ends_at}
             result = handler(user=user, rule=rule, window=window)
         else:
-            # English comment: signup/profile_completed are retroactive and do not use a time window.
             result = handler(user=user, rule=rule)
 
         first_time = result.achieved and not ua.achieved_at

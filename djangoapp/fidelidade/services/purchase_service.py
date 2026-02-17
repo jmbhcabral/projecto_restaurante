@@ -12,6 +12,8 @@ from django.utils import timezone
 from djangoapp.fidelidade.models.legacy_models import Fidelidade
 from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 from djangoapp.fidelidade.services.loyalty_resolver import resolve_loyalty_context
+from djangoapp.progresso.services.engine import evaluate_user_progress
+from djangoapp.progresso.services.xp import grant_xp_for_purchase
 from djangoapp.utils.scanner_input_interpreter import interpretar_dados
 
 User = get_user_model()
@@ -41,6 +43,9 @@ class PurchaseResult:
     purchase_total_cents: int
     fidelidade_id: int
     code: str
+    xp_granted: bool = False
+    xp: int = 0
+    level: int | None = None
 
 
 def money_to_cents(value: str | Decimal) -> int:
@@ -170,6 +175,18 @@ def register_purchase_staff(
     perfil.ultima_actividade = now
     perfil.save(update_fields=["ultima_actividade"])
 
+    # 7) Grant XP for this purchase (idempotent by mov.code)
+    try:
+        xp_result = grant_xp_for_purchase(
+            user=target_user,
+            purchase_code=mov.code,
+            purchase_total_cents=purchase_total_cents,
+        )
+    except Exception:
+        xp_result = {"granted": False, "reason": "xp_error"}
+
+    evaluate_user_progress(user=target_user)
+
     return PurchaseResult(
         movement_id=mov.id,
         pontos_milli=pontos_milli,
@@ -177,4 +194,7 @@ def register_purchase_staff(
         purchase_total_cents=purchase_total_cents,
         fidelidade_id=fidelidade.id,
         code=code,
+        xp_granted=bool(xp_result.get("granted")),
+        xp=int(xp_result.get("xp", 0)),
+        level=int(xp_result.get("new_level", 0)),
     )

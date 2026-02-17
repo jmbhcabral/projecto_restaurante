@@ -3,7 +3,11 @@ from __future__ import annotations
 
 from django.contrib import admin
 
-from djangoapp.progresso.models import AchievementLevel, ProgressReward, UserAchievement
+from djangoapp.progresso.models.achievement_level import AchievementLevel
+from djangoapp.progresso.models.progress_reward import ProgressReward
+from djangoapp.progresso.models.user_achievement import UserAchievement
+from djangoapp.progresso.models.user_progress import UserProgress
+from djangoapp.progresso.models.xp_grant import XpGrant
 
 
 class ProgressRewardInline(admin.StackedInline):
@@ -32,3 +36,40 @@ class UserAchievementAdmin(admin.ModelAdmin):
     list_display = ("user", "level", "status", "progress", "achieved_at", "updated_at")
     list_filter = ("status", "level")
     search_fields = ("user__email", "user__username", "level__code", "level__title")
+    ordering = ("-updated_at",)
+    readonly_fields = ("created_at", "updated_at", "achieved_at")
+    autocomplete_fields = ("user", "level")
+    fieldsets = (
+        ("Core", {"fields": ("user", "level", "status")}),
+        ("Progress", {"fields": ("progress", "achieved_at")}),
+        ("Data", {"fields": ("data",)}),
+        ("Audit", {"fields": ("created_at", "updated_at")}),
+    )
+
+
+@admin.register(UserProgress)
+class UserProgressAdmin(admin.ModelAdmin):
+    list_display = ("user", "level", "xp_total", "badge_code", "updated_at")
+    list_filter = ("level",)
+    search_fields = ("user__email", "user__username", "badge_code")
+    ordering = ("-xp_total",)
+    readonly_fields = ("created_at", "updated_at")
+    autocomplete_fields = ("user",)
+    fieldsets = (
+        ("Core", {"fields": ("user", "level", "xp_total", "badge_code")}),
+        ("Audit", {"fields": ("created_at", "updated_at")}),
+    )
+
+
+@admin.register(XpGrant)
+class XpGrantAdmin(admin.ModelAdmin):
+    list_display = ("user", "xp", "source_code", "created_at")
+    list_filter = ("created_at",)
+    search_fields = ("user__email", "user__username", "source_code")
+    ordering = ("-created_at",)
+    readonly_fields = ("created_at",)
+    autocomplete_fields = ("user",)
+    fieldsets = (
+        ("Core", {"fields": ("user", "xp", "source_code")}),
+        ("Audit", {"fields": ("created_at",)}),
+    )

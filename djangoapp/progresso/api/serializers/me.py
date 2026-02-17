@@ -4,6 +4,7 @@ from __future__ import annotations
 from rest_framework import serializers
 
 from djangoapp.progresso.models import AchievementLevel, UserAchievement
+from djangoapp.progresso.models.user_progress import UserProgress
 
 
 class ProgressLevelItemSerializer(serializers.Serializer):
@@ -22,7 +23,19 @@ class ProgressLevelItemSerializer(serializers.Serializer):
     data = serializers.DictField()
 
 
-def build_me_payload(*, levels: list[AchievementLevel], achievements_by_level_id: dict[int, UserAchievement]):
+class ProgressMeSerializer(serializers.Serializer):
+    xp_total = serializers.IntegerField()
+    level = serializers.IntegerField()
+    badge_code = serializers.CharField()
+    levels = ProgressLevelItemSerializer(many=True)
+
+
+def build_me_payload(
+    *,
+    levels: list[AchievementLevel],
+    achievements_by_level_id: dict[int, UserAchievement],
+    user_progress: UserProgress | None,
+):
     items = []
     for lvl in levels:
         ua = achievements_by_level_id.get(lvl.id)
@@ -42,4 +55,14 @@ def build_me_payload(*, levels: list[AchievementLevel], achievements_by_level_id
                 "data": getattr(ua, "data", {}),
             }
         )
-    return {"levels": items}
+
+    xp_total = int(getattr(user_progress, "xp_total", 0) or 0)
+    level = int(getattr(user_progress, "level", 0) or 0)
+    badge_code = str(getattr(user_progress, "badge_code", "") or "")
+
+    return {
+        "xp_total": xp_total,
+        "level": level,
+        "badge_code": badge_code,
+        "levels": items,
+    }
