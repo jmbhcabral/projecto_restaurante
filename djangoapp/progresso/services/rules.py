@@ -15,8 +15,9 @@ from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 # Minimum eligible cents for progress (7,00€).
 MIN_ELIGIBLE_CENTS_FOR_PROGRESS = 700
 
+
 class Window(TypedDict, total=False):
-    # English comment: Optional time window applied to event-based rules.
+    # Optional time window applied to event-based rules.
     starts_at: Any  # datetime | None
     ends_at: Any  # datetime | None
 
@@ -33,7 +34,7 @@ def _norm_str(value: Any) -> str:
 
 
 def _apply_window(qs: QuerySet, window: Window | None) -> QuerySet:
-    # English comment: Apply optional time filters for event-based rules.
+    # Apply optional time filters for event-based rules.
     if not window:
         return qs
 
@@ -63,6 +64,7 @@ def _eligible_purchase_qs(user, window: Window | None):
         code__startswith="PURCHASE:",
     )
     return _apply_window(qs, window)
+
 
 def rule_distinct_purchase_days(*, user, rule: dict[str, Any], window: Window | None = None) -> RuleResult:
     min_days = int(rule.get("min_days", 1))
@@ -147,6 +149,7 @@ def rule_lunch_and_dinner_same_day(*, user, rule: dict[str, Any], window: Window
         data["ends_at"] = str(window.get("ends_at"))
 
     return RuleResult(achieved=achieved, progress=progress, data=data)
+
 
 def rule_purchase_count(*, user, rule: dict[str, Any], window: Window | None = None) -> RuleResult:
     min_count = int(rule.get("min", 1))
