@@ -7,6 +7,7 @@ from djangoapp.progresso.models.achievement_level import AchievementLevel
 from djangoapp.progresso.models.leaderboard_entry import LeaderboardEntry
 from djangoapp.progresso.models.leaderboard_snapshot import LeaderboardSnapshot
 from djangoapp.progresso.models.progress_reward import ProgressReward
+from djangoapp.progresso.models.top_spender_award import TopSpenderAward
 from djangoapp.progresso.models.user_achievement import UserAchievement
 from djangoapp.progresso.models.user_progress import UserProgress
 from djangoapp.progresso.models.xp_grant import XpGrant
@@ -97,3 +98,11 @@ class LeaderboardEntryAdmin(admin.ModelAdmin):
     search_fields = ("user__email", "user__username")
     ordering = ("snapshot", "rank")
     autocomplete_fields = ("user", "snapshot")
+
+
+@admin.register(TopSpenderAward)
+class TopSpenderAwardAdmin(admin.ModelAdmin):
+    list_display = ("period_key", "user", "total_cents", "created_at")
+    search_fields = ("period_key", "user__email", "user__username")
+    ordering = ("-period_key",)
+    autocomplete_fields = ("user",)
