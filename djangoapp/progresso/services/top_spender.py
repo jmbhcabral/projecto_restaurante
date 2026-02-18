@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 
 from djangoapp.progresso.models.leaderboard_entry import LeaderboardEntry
@@ -37,29 +37,33 @@ def _prev_month_period_key(period_key: str) -> str:
 def _get_month_snapshot(*, now: datetime | None = None) -> LeaderboardSnapshot | None:
     now = now or timezone.now()
 
-    # Find snapshot for current month window (same logic you used in leaderboard service)
-    # We reuse resolve_period via leaderboard service to avoid duplicate logic.
+    # Reuse resolve_period from leaderboard service to keep logic consistent.
     from djangoapp.progresso.services.leaderboard import resolve_period
 
     window = resolve_period("month", now=now)
 
-    return LeaderboardSnapshot.objects.filter(
-        period_kind="month",
-        period_start=window.start,
-        period_end=window.end,
-        metric=LeaderboardSnapshot.Metric.SPEND_CENTS,
-        eligible_min_cents=0,  # all purchases
-    ).first()
+    return (
+        LeaderboardSnapshot.objects.filter(
+            period_kind="month",
+            period_start=window.start,
+            period_end=window.end,
+            metric=LeaderboardSnapshot.Metric.SPEND_CENTS,
+            eligible_min_cents=0,  # all purchases
+        )
+        .order_by("-created_at")
+        .first()
+    )
 
 
 @transaction.atomic
 def award_top_spender_month(
     *,
     now: datetime | None = None,
-    reward_points_milli: int = 5000,
+    reward_points_milli: int = 10000,
 ) -> AwardResult:
     """
     Awards absolute winner for the month with a 1-month cooldown.
+    Winner cannot be the same as last month's winner.
     Uses existing monthly leaderboard snapshot (eligible_min_cents=0).
     """
     now = now or timezone.now()
@@ -76,9 +80,9 @@ def award_top_spender_month(
 
     period_key = _period_key_from_dt(snap.period_start)
 
-    # Idempotency: only one award per month
-    if TopSpenderAward.objects.filter(period_key=period_key).exists():
-        existing = TopSpenderAward.objects.get(period_key=period_key)
+    # Fast path: already awarded
+    existing = TopSpenderAward.objects.filter(period_key=period_key).first()
+    if existing:
         return AwardResult(
             created=False,
             period_key=period_key,
@@ -106,7 +110,6 @@ def award_top_spender_month(
         break
 
     if not winner:
-        # This only happens if everyone in the snapshot equals prev winner (impossible)
         return AwardResult(
             created=False,
             period_key=period_key,
@@ -115,13 +118,25 @@ def award_top_spender_month(
             reason="no_eligible_candidate",
         )
 
-    TopSpenderAward.objects.create(
-        period_key=period_key,
-        user_id=winner.user_id,
-        total_cents=int(winner.total_cents),
-    )
+    # Create award row (idempotency by DB constraint on period_key)
+    try:
+        TopSpenderAward.objects.create(
+            period_key=period_key,
+            user_id=winner.user_id,
+            total_cents=int(winner.total_cents),
+        )
+    except IntegrityError:
+        # Another worker created it concurrently.
+        existing2 = TopSpenderAward.objects.filter(period_key=period_key).first()
+        return AwardResult(
+            created=False,
+            period_key=period_key,
+            winner_user_id=existing2.user_id if existing2 else None,
+            winner_total_cents=int(existing2.total_cents) if existing2 else 0,
+            reason="already_awarded_race",
+        )
 
-    # Reward is credited as points with a unique code per period.
+    # Reward credited as points with unique code per month (engine will also suffix with period keys for repeatables)
     event_code = f"TOP_SPENDER:{period_key}"
     grant_points_once(user=winner.user, event_code=event_code, points_milli=int(reward_points_milli))
 

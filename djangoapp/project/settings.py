@@ -269,44 +269,59 @@ EMAIL_USE_SSL = env_bool('EMAIL_USE_SSL', False)
 # Frontend URL
 FRONTEND_URL = os.getenv('FRONTEND_URL', 'change-me')
 
-# Forçar import explícito de tasks
-CELERY_IMPORTS = ('djangoapp.fidelidade.tasks',)
-
+# Celery
 CELERY_BROKER_URL = os.getenv(
-    'CELERY_BROKER_URL',
-    'redis://redis:6379/0',  # default para Docker
+    "CELERY_BROKER_URL",
+    "redis://redis:6379/0",
 )
 CELERY_RESULT_BACKEND = os.getenv(
-    'CELERY_RESULT_BACKEND',
-    'redis://redis:6379/1',
+    "CELERY_RESULT_BACKEND",
+    "redis://redis:6379/1",
 )
 CELERY_BROKER_CONNECTION_RETRY_ON_STARTUP = True
 
-CELERY_TIMEZONE = TIME_ZONE
+CELERY_TIMEZONE = TIME_ZONE  # ensure TIME_ZONE = "Europe/Lisbon"
 CELERY_ENABLE_UTC = False
 
-
+# Do NOT force CELERY_IMPORTS unless you really need it.
+# Rely on app.autodiscover_tasks() from celery.py to load tasks across apps.
+# If you insist on keeping CELERY_IMPORTS, include progresso tasks too.
+# CELERY_IMPORTS = (
+#     "djangoapp.fidelidade.tasks",
+#     "djangoapp.perfil.tasks",
+#     "djangoapp.progresso.tasks",
+# )
 
 CELERY_BEAT_SCHEDULE = {
-    'expirar_pontos_inativos_diariamente': {
-        'task': 'djangoapp.fidelidade.tasks.expirar_pontos_inativos_task',
-        'schedule': crontab(hour=9, minute=0),  # todos os dias às 09:00
-        'args': (45,),  # dias de inactividade
+    "expirar_pontos_inativos_diariamente": {
+        "task": "djangoapp.fidelidade.tasks.expirar_pontos_inativos_task",
+        "schedule": crontab(hour=9, minute=0),
+        "args": (45,),
     },
-
-    'avisos_aniversario_diarios': {
-        'task': 'djangoapp.fidelidade.tasks.enviar_avisos_aniversario_task',
-        'schedule': crontab(hour=10, minute=0),  # todos os dias às 10:00
+    "avisos_aniversario_diarios": {
+        "task": "djangoapp.fidelidade.tasks.enviar_avisos_aniversario_task",
+        "schedule": crontab(hour=10, minute=0),
     },
-
-    'avisos_pontos_a_expirar_diarios': {
-        'task': 'djangoapp.fidelidade.tasks.enviar_avisos_pontos_a_expirar_task',
-        'schedule': crontab(hour=10, minute=5),  # todos os dias às 10:05
+    "avisos_pontos_a_expirar_diarios": {
+        "task": "djangoapp.fidelidade.tasks.enviar_avisos_pontos_a_expirar_task",
+        "schedule": crontab(hour=10, minute=5),
     },
     "cleanup_verification_codes_daily": {
         "task": "djangoapp.perfil.tasks.cleanup_verification_codes",
-        "schedule": crontab(hour=3, minute=0),  # 03:00 todos os dias
+        "schedule": crontab(hour=3, minute=0),
         "args": (30,),
+    },
+
+    # Progress / Leaderboards (monthly)
+    "progresso_monthly_leaderboard_snapshot": {
+        "task": "djangoapp.progresso.tasks.task_generate_monthly_leaderboard_snapshot",
+        "schedule": crontab(hour=2, minute=0),
+        "options": {"expires": 60 * 60},
+    },
+    "progresso_monthly_top_spender_award": {
+        "task": "djangoapp.progresso.tasks.task_award_top_spender_month",
+        "schedule": crontab(hour=2, minute=10),
+        "options": {"expires": 60 * 60},
     },
 }
 

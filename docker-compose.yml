@@ -46,7 +46,7 @@ services:
     container_name: celery_beat
     build:
       context: .
-    command: /venv/bin/celery -A djangoapp.project beat -l info
+    command: /venv/bin/celery -A djangoapp.project beat -l info -s /tmp/celerybeat-schedule
     stdin_open: true
     tty: true
     working_dir: /app/djangoapp
