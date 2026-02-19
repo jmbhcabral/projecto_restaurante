@@ -25,8 +25,14 @@ CATALOG = [
         "meta": {
             "badge": "badge_daily_1_purchase",
             "group": "daily",
+            "difficulty": "normal",
+            "rarity": "common",
+            "icon": "CalendarCheck",
+            "color": "green",
+            "xp_bonus": 0,
+            "ui": {"show_progress": True},
         },
-        "reward": None,  # no reward (only XP from purchase itself)
+        "reward": None,
     },
     {
         "code": "daily_lunch_and_dinner",
@@ -37,7 +43,6 @@ CATALOG = [
             "type": "lunch_and_dinner_same_day",
             "window": {"kind": "day"},
             "repeat": {"kind": "month"},
-            # Optional: configure the time ranges if you want different windows
             "lunch_start": "11:00",
             "lunch_end": "15:59",
             "dinner_start": "18:00",
@@ -46,10 +51,16 @@ CATALOG = [
         "meta": {
             "badge": "badge_daily_full_day",
             "group": "daily",
+            "difficulty": "hard",
+            "rarity": "rare",
+            "icon": "SunMoon",
+            "color": "purple",
+            "xp_bonus": 0,
+            "ui": {"show_progress": True, "highlight": True},
         },
         "reward": {
             "event_code": "ACH:daily_lunch_and_dinner",
-            "points_milli": 1000,  # 1.000 pontos
+            "points_milli": 1000,
         },
     },
 
@@ -70,10 +81,16 @@ CATALOG = [
         "meta": {
             "badge": "badge_weekly_2_days",
             "group": "weekly",
+            "difficulty": "normal",
+            "rarity": "common",
+            "icon": "CalendarDays",
+            "color": "blue",
+            "xp_bonus": 0,
+            "ui": {"show_progress": True},
         },
         "reward": {
             "event_code": "ACH:weekly_2_distinct_days",
-            "points_milli": 300,  # 0.300 pontos
+            "points_milli": 300,
         },
     },
     {
@@ -90,10 +107,16 @@ CATALOG = [
         "meta": {
             "badge": "badge_weekly_3_purchases",
             "group": "weekly",
+            "difficulty": "normal",
+            "rarity": "common",
+            "icon": "Receipt",
+            "color": "blue",
+            "xp_bonus": 0,
+            "ui": {"show_progress": True},
         },
         "reward": {
             "event_code": "ACH:weekly_3_purchases",
-            "points_milli": 500,  # 0.500 pontos
+            "points_milli": 500,
         },
     },
     {
@@ -111,10 +134,15 @@ CATALOG = [
             "badge": "badge_weekly_6_days",
             "group": "weekly",
             "difficulty": "hard",
+            "rarity": "epic",
+            "icon": "Flame",
+            "color": "red",
+            "xp_bonus": 0,
+            "ui": {"show_progress": True, "highlight": True},
         },
         "reward": {
             "event_code": "ACH:weekly_6_distinct_days_hard",
-            "points_milli": 1000,  # 1.000 pontos
+            "points_milli": 1000,
         },
     },
 
@@ -135,10 +163,16 @@ CATALOG = [
         "meta": {
             "badge": "badge_monthly_8_days",
             "group": "monthly",
+            "difficulty": "normal",
+            "rarity": "rare",
+            "icon": "CalendarRange",
+            "color": "purple",
+            "xp_bonus": 0,
+            "ui": {"show_progress": True},
         },
         "reward": {
             "event_code": "ACH:monthly_8_distinct_days",
-            "points_milli": 1000,  # 1.000 pontos
+            "points_milli": 1000,
         },
     },
     {
@@ -156,10 +190,15 @@ CATALOG = [
             "badge": "badge_monthly_15_days",
             "group": "monthly",
             "difficulty": "hard",
+            "rarity": "epic",
+            "icon": "Sparkles",
+            "color": "gold",
+            "xp_bonus": 0,
+            "ui": {"show_progress": True, "highlight": True},
         },
         "reward": {
             "event_code": "ACH:monthly_15_distinct_days",
-            "points_milli": 2000,  # 2.000 pontos
+            "points_milli": 2000,
         },
     },
     {
@@ -176,10 +215,16 @@ CATALOG = [
         "meta": {
             "badge": "badge_monthly_spend_150",
             "group": "monthly",
+            "difficulty": "hard",
+            "rarity": "rare",
+            "icon": "Wallet",
+            "color": "purple",
+            "xp_bonus": 0,
+            "ui": {"show_progress": True},
         },
         "reward": {
             "event_code": "ACH:monthly_spend_150",
-            "points_milli": 2000,  # 2.000 pontos
+            "points_milli": 2000,
         },
     },
 
@@ -200,10 +245,16 @@ CATALOG = [
         "meta": {
             "badge": "badge_yearly_12",
             "group": "yearly",
+            "difficulty": "normal",
+            "rarity": "rare",
+            "icon": "Trophy",
+            "color": "gold",
+            "xp_bonus": 0,
+            "ui": {"show_progress": True},
         },
         "reward": {
             "event_code": "ACH:yearly_12_purchases",
-            "points_milli": 3000,  # 3.000 pontos
+            "points_milli": 3000,
         },
     },
     {
@@ -221,10 +272,15 @@ CATALOG = [
             "badge": "badge_yearly_24",
             "group": "yearly",
             "difficulty": "hard",
+            "rarity": "epic",
+            "icon": "Medal",
+            "color": "gold",
+            "xp_bonus": 0,
+            "ui": {"show_progress": True, "highlight": True},
         },
         "reward": {
             "event_code": "ACH:yearly_24_purchases",
-            "points_milli": 6000,  # 6.000 pontos
+            "points_milli": 6000,
         },
     },
     {
@@ -241,10 +297,16 @@ CATALOG = [
         "meta": {
             "badge": "badge_yearly_spend_500",
             "group": "yearly",
+            "difficulty": "hard",
+            "rarity": "legendary",
+            "icon": "Crown",
+            "color": "gold",
+            "xp_bonus": 0,
+            "ui": {"show_progress": True, "highlight": True},
         },
         "reward": {
             "event_code": "ACH:yearly_spend_500",
-            "points_milli": 7500,  # 7.500 pontos
+            "points_milli": 7500,
         },
     },
 ]
