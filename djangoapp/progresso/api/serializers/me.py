@@ -1,4 +1,3 @@
-# djangoapp/progresso/api/serializers/me.py
 from __future__ import annotations
 
 from rest_framework import serializers
@@ -39,6 +38,34 @@ def build_me_payload(
     items = []
     for lvl in levels:
         ua = achievements_by_level_id.get(lvl.id)
+
+        # English comment:
+        # Deterministic reward keys (always present).
+        # Reward is defined at catalog level (ProgressReward linked to AchievementLevel).
+        reward = getattr(lvl, "reward", None)
+
+        reward_type = ""
+        reward_event_code = ""
+        reward_points_milli = 0
+
+        if reward and getattr(reward, "is_active", False):
+            reward_type = str(getattr(reward, "reward_type", "") or "")
+            reward_event_code = str(getattr(reward, "event_code", "") or "")
+            reward_points_milli = int(getattr(reward, "points_milli", 0) or 0)
+
+        # Merge reward info into ua.data (without letting ua overwrite reward keys).
+        ua_data = getattr(ua, "data", {}) or {}
+        meta = getattr(lvl, "meta", {}) or {}
+        badge_code = str(meta.get("badge") or "")
+
+        merged_data = {
+            **ua_data,
+            "badge_code": badge_code,
+            "reward_type": reward_type,
+            "reward_event_code": reward_event_code,
+            "reward_points_milli": reward_points_milli,
+        }
+
         items.append(
             {
                 "id": lvl.id,
@@ -52,7 +79,7 @@ def build_me_payload(
                 "status": getattr(ua, "status", "locked"),
                 "progress": getattr(ua, "progress", 0),
                 "achieved_at": getattr(ua, "achieved_at", None),
-                "data": getattr(ua, "data", {}),
+                "data": merged_data,
             }
         )
 

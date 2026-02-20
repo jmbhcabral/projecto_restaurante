@@ -143,6 +143,13 @@ class MovimentoPontos(models.Model):
                 condition=Q(code__isnull=False) & ~Q(code=""),
                 name="uniq_user_fidelity_event_code_not_empty",
             ),
+            # QR purchase codes represent a physical receipt and must be globally
+            # unique — no two users can redeem the same QR code.
+            models.UniqueConstraint(
+                fields=["code"],
+                condition=Q(code__startswith="PURCHASE:QR:"),
+                name="uniq_purchase_qr_code_global",
+            ),
             models.CheckConstraint(
                 check=(
                     Q(is_legacy=True)

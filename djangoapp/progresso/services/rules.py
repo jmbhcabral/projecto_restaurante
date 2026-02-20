@@ -33,6 +33,17 @@ def _norm_str(value: Any) -> str:
     return (value or "").strip()
 
 
+def _with_objective(
+    data: dict[str, Any],
+    *,
+    current: int,
+    target: int,
+    unit: str,
+) -> dict[str, Any]:
+    # English comment: Standardize objective fields for FE: current/target/unit.
+    return {**(data or {}), "current": int(current), "target": int(target), "unit": str(unit)}
+
+
 def _apply_window(qs: QuerySet, window: Window | None) -> QuerySet:
     # Apply optional time filters for event-based rules.
     if not window:
@@ -50,7 +61,9 @@ def _apply_window(qs: QuerySet, window: Window | None) -> QuerySet:
 
 
 def rule_signup(*, user, rule: dict[str, Any]) -> RuleResult:
-    return RuleResult(achieved=True, progress=100, data={})
+    data: dict[str, Any] = {}
+    data = _with_objective(data, current=1, target=1, unit="steps")
+    return RuleResult(achieved=True, progress=100, data=data)
 
 
 def _eligible_purchase_qs(user, window: Window | None):
@@ -84,6 +97,8 @@ def rule_distinct_purchase_days(*, user, rule: dict[str, Any], window: Window | 
         data["starts_at"] = str(window.get("starts_at"))
     if window and window.get("ends_at"):
         data["ends_at"] = str(window.get("ends_at"))
+
+    data = _with_objective(data, current=days, target=min_days, unit="days")
 
     return RuleResult(achieved=achieved, progress=progress, data=data)
 
@@ -148,6 +163,17 @@ def rule_lunch_and_dinner_same_day(*, user, rule: dict[str, Any], window: Window
     if window and window.get("ends_at"):
         data["ends_at"] = str(window.get("ends_at"))
 
+    # English comment:
+    # Objective: 0/2 (none), 1/2 (has lunch or dinner), 2/2 (lunch+dinner same day).
+    if achieved:
+        current = 2
+    elif lunch_set or dinner_set:
+        current = 1
+    else:
+        current = 0
+
+    data = _with_objective(data, current=current, target=2, unit="meals")
+
     return RuleResult(achieved=achieved, progress=progress, data=data)
 
 
@@ -166,6 +192,8 @@ def rule_purchase_count(*, user, rule: dict[str, Any], window: Window | None = N
         data["starts_at"] = str(window.get("starts_at"))
     if window and window.get("ends_at"):
         data["ends_at"] = str(window.get("ends_at"))
+
+    data = _with_objective(data, current=count, target=min_count, unit="purchases")
 
     return RuleResult(achieved=achieved, progress=progress, data=data)
 
@@ -186,5 +214,7 @@ def rule_lifetime_spend_cents(*, user, rule: dict[str, Any], window: Window | No
         data["starts_at"] = str(window.get("starts_at"))
     if window and window.get("ends_at"):
         data["ends_at"] = str(window.get("ends_at"))
+
+    data = _with_objective(data, current=total, target=min_cents, unit="cents")
 
     return RuleResult(achieved=achieved, progress=progress, data=data)
