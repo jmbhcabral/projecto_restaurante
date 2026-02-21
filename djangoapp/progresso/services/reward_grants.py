@@ -1,6 +1,8 @@
 # djangoapp/progresso/services/reward_grants.py
 from __future__ import annotations
 
+from decimal import Decimal
+
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
@@ -31,7 +33,7 @@ def grant_points_once(*, user, event_code: str, points_milli: int) -> bool:
             tipo=MovimentoPontos.Tipo.CREDITO,
             status=MovimentoPontos.Status.CONFIRMADO,
             pontos_milli=pts,
-            pontos=(pts / 1000),  # legacy compat
+            pontos = (Decimal(pts) / Decimal("1000")).quantize(Decimal("0.001")),  # legacy compat
             code=code,
             source=MovimentoPontos.Source.SYSTEM,
             executed_by=None,

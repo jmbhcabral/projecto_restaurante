@@ -51,3 +51,70 @@ def compute_level(xp_total: int) -> int:
 
 def badge_for_level(level: int) -> str:
     return LEVEL_BADGES.get(level, "")
+
+
+def _threshold_for_level(level: int) -> int:
+    for lvl, min_xp in LEVEL_XP_TOTAL:
+        if lvl == level:
+            return int(min_xp)
+    return 0
+
+
+def _next_level_and_threshold(level: int) -> tuple[int, int] | None:
+    """
+    Returns (next_level, next_level_xp_total) or None if already max level.
+    """
+    for i, (lvl, min_xp) in enumerate(LEVEL_XP_TOTAL):
+        if lvl == level:
+            if i + 1 >= len(LEVEL_XP_TOTAL):
+                return None
+            nxt_lvl, nxt_min_xp = LEVEL_XP_TOTAL[i + 1]
+            return int(nxt_lvl), int(nxt_min_xp)
+    return None
+
+
+def level_progress_to_next(xp_total: int) -> dict[str, int]:
+    """
+    Compute progress to next level based on LEVEL_XP_TOTAL.
+
+    Returns:
+      - level
+      - next_level
+      - next_level_xp_total
+      - xp_to_next
+      - level_progress_percent (0..100)
+    """
+    xp_total = int(xp_total or 0)
+    xp_total = max(0, xp_total)
+
+    level = compute_level(xp_total)
+
+    nxt = _next_level_and_threshold(level)
+    if not nxt:
+        # max level
+        last_threshold = int(LEVEL_XP_TOTAL[-1][1]) if LEVEL_XP_TOTAL else 0
+        return {
+            "level": int(level),
+            "next_level": int(level),
+            "next_level_xp_total": int(last_threshold),
+            "xp_to_next": 0,
+            "level_progress_percent": 100,
+        }
+
+    next_level, next_threshold = nxt
+    current_threshold = _threshold_for_level(level)
+
+    span = max(1, next_threshold - current_threshold)
+    progressed = xp_total - current_threshold
+    progressed = max(0, min(span, progressed))
+
+    percent = int(round((progressed / span) * 100))
+    percent = max(0, min(100, percent))
+
+    return {
+        "level": int(level),
+        "next_level": int(next_level),
+        "next_level_xp_total": int(next_threshold),
+        "xp_to_next": max(0, int(next_threshold - xp_total)),
+        "level_progress_percent": int(percent),
+    }

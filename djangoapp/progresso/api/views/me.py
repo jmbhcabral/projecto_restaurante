@@ -18,7 +18,7 @@ class ProgressoMeApiView(APIView):
         # Evaluate on read to keep achievement status fresh.
         evaluate_user_progress(user=request.user)
 
-        levels = AchievementLevel.objects.filter(is_active=True).select_related("reward").order_by("order")
+        levels = list(AchievementLevel.objects.filter(is_active=True).select_related("reward").order_by("order"))
         achievements = list(
             UserAchievement.objects.filter(user=request.user, level__in=levels).select_related("level")
         )

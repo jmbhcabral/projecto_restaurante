@@ -26,6 +26,81 @@ TIPO_ALIASES = {
     "ADJUST": "ajuste",
 }
 
+def _derive_origin_from_code(code: str | None) -> dict[str, Any]:
+    """
+    Best-effort derivation of an origin descriptor from a movement code.
+    This is intentionally simple for now (DB/admin mapping comes later).
+    """
+    c = (code or "").strip()
+    if not c:
+        return {}
+
+    # Purchases (QR, manual, etc.)
+    if c.startswith("PURCHASE:"):
+        return {"origin_key": "purchase"}
+
+    # Profile bonus
+    if c == "PROFILE_COMPLETED_BONUS":
+        return {"origin_key": "profile_completed"}
+
+    # Level up
+    if c.startswith("LEVEL_UP:"):
+        # Example: LEVEL_UP:L1
+        parts = c.split(":", 1)
+        ref = parts[1] if len(parts) > 1 else None
+        return {"origin_key": "level_up", "origin_ref": ref}
+
+    # Achievements / missions
+    if c.startswith("ACH:"):
+        # Example: ACH:weekly_2_distinct_days:2026-W08
+        parts = c.split(":")
+        # parts[0] = "ACH"
+        ach_key = parts[1] if len(parts) > 1 else None
+        window = parts[2] if len(parts) > 2 else None
+
+        meta: dict[str, Any] = {}
+        if window:
+            meta["window"] = window
+
+        out: dict[str, Any] = {"origin_key": "achievement"}
+        if ach_key:
+            out["origin_ref"] = ach_key
+        if meta:
+            out["origin_meta"] = meta
+        return out
+
+    return {"origin_key": "unknown"}
+
+
+def _parse_points_milli_from_display(pontos: Any) -> int | None:
+    """
+    Convert legacy display string to milli-points (best effort).
+    Accepts "0.30", "0,30", "-1.00", "1,000" style values.
+    Returns None if it can't parse safely.
+    """
+    if pontos is None:
+        return None
+
+    s = str(pontos).strip()
+    if not s:
+        return None
+
+    # Normalize: remove spaces, use dot as decimal separator
+    s = s.replace(" ", "").replace(",", ".")
+    # If it has more than one dot (e.g. thousands separators), bail out
+    if s.count(".") > 1:
+        return None
+
+    try:
+        # We only need milli precision; float is acceptable here for legacy fallback,
+        # but we keep it best-effort (backend source of truth should be pontos_milli).
+        val = float(s)
+    except ValueError:
+        return None
+
+    # Convert to milli (3dp)
+    return int(round(val * 1000))
+
 
 def _to_aware_dt(value: Any) -> datetime | None:
     """
@@ -143,7 +218,24 @@ class FidelidadeMeMovementsApiView(APIView):
 
         start = (page - 1) * page_size
         end = start + page_size
-        items = movimentos_filtrados[start:end]
+        raw_items = movimentos_filtrados[start:end]
+
+        # Enrich items with origin_* and ensure pontos_milli is present (best effort).
+        items: list[dict[str, Any]] = []
+        for m in raw_items:
+            mm = dict(m)
+
+            # Ensure pontos_milli exists (do not override if already present).
+            if mm.get("pontos_milli") is None:
+                fallback = _parse_points_milli_from_display(mm.get("pontos"))
+                if fallback is not None:
+                    mm["pontos_milli"] = fallback
+
+            # Derive origin info from `code`.
+            origin = _derive_origin_from_code(mm.get("code"))
+            mm.update(origin)
+
+            items.append(mm)
 
         ser = MovimentoPontosItemSerializer(items, many=True)
 

@@ -1,9 +1,11 @@
+# djangoapp/progresso/api/serializers/me.py
 from __future__ import annotations
 
 from rest_framework import serializers
 
 from djangoapp.progresso.models import AchievementLevel, UserAchievement
 from djangoapp.progresso.models.user_progress import UserProgress
+from djangoapp.progresso.services.levels import level_progress_to_next
 
 
 class ProgressLevelItemSerializer(serializers.Serializer):
@@ -26,6 +28,13 @@ class ProgressMeSerializer(serializers.Serializer):
     xp_total = serializers.IntegerField()
     level = serializers.IntegerField()
     badge_code = serializers.CharField()
+
+    # Level progression (for FE summary progress bar)
+    next_level = serializers.IntegerField()
+    next_level_xp_total = serializers.IntegerField()
+    xp_to_next = serializers.IntegerField()
+    level_progress_percent = serializers.IntegerField()
+
     levels = ProgressLevelItemSerializer(many=True)
 
 
@@ -39,9 +48,7 @@ def build_me_payload(
     for lvl in levels:
         ua = achievements_by_level_id.get(lvl.id)
 
-        # English comment:
         # Deterministic reward keys (always present).
-        # Reward is defined at catalog level (ProgressReward linked to AchievementLevel).
         reward = getattr(lvl, "reward", None)
 
         reward_type = ""
@@ -53,11 +60,13 @@ def build_me_payload(
             reward_event_code = str(getattr(reward, "event_code", "") or "")
             reward_points_milli = int(getattr(reward, "points_milli", 0) or 0)
 
-        # Merge reward info into ua.data (without letting ua overwrite reward keys).
-        ua_data = getattr(ua, "data", {}) or {}
+        # Badge mapping comes from level.meta.badge (seed catalog).
         meta = getattr(lvl, "meta", {}) or {}
         badge_code = str(meta.get("badge") or "")
 
+        ua_data = getattr(ua, "data", {}) or {}
+
+        # Merge into ua.data to keep FE reading only lvl.data.*
         merged_data = {
             **ua_data,
             "badge_code": badge_code,
@@ -87,9 +96,19 @@ def build_me_payload(
     level = int(getattr(user_progress, "level", 0) or 0)
     badge_code = str(getattr(user_progress, "badge_code", "") or "")
 
+    # Derived fields for progress to next level.
+    lvl_prog = level_progress_to_next(xp_total)
+
+    # Keep compatibility with persisted level while ensuring it's not behind.
+    level = max(level, int(lvl_prog["level"]))
+
     return {
         "xp_total": xp_total,
         "level": level,
         "badge_code": badge_code,
+        "next_level": int(lvl_prog["next_level"]),
+        "next_level_xp_total": int(lvl_prog["next_level_xp_total"]),
+        "xp_to_next": int(lvl_prog["xp_to_next"]),
+        "level_progress_percent": int(lvl_prog["level_progress_percent"]),
         "levels": items,
     }

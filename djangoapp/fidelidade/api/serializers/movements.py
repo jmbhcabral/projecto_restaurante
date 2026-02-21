@@ -27,6 +27,11 @@ class MovimentoPontosItemSerializer(serializers.Serializer):
     movement_id = serializers.IntegerField(required=False)
     fidelidade_id = serializers.IntegerField(required=False)
 
+    # Origin (what caused the movement) derived from `code`.
+    origin_key = serializers.CharField(required=False, allow_null=True)
+    origin_ref = serializers.CharField(required=False, allow_null=True)
+    origin_meta = serializers.JSONField(required=False)
+    
     # Purchase snapshot (optional)
     purchase_total_cents = serializers.IntegerField(required=False, allow_null=True)
     purchase_currency = serializers.CharField(required=False, allow_null=True)
