@@ -9,6 +9,9 @@ from djangoapp.fidelidade.api.views.movements import FidelidadeMeMovementsApiVie
 from djangoapp.fidelidade.api.views.staff_entitlement import (
     FidelidadeStaffAssignEntitlementApiView,
 )
+from djangoapp.fidelidade.api.views.staff_loyalty_plans import (
+    FidelidadeStaffLoyaltyPlansApiView,
+)
 from djangoapp.fidelidade.api.views.staff_movements import (
     FidelidadeStaffMovementsApiView,
 )
@@ -33,4 +36,5 @@ urlpatterns = [
     path("staff/purchase/", FidelidadeStaffPurchaseApiView.as_view(), name="staff_purchase"),
     path("staff/movements/", FidelidadeStaffMovementsApiView.as_view(), name="staff_movements"),
     path("staff/entitlement/assign/", FidelidadeStaffAssignEntitlementApiView.as_view(), name="staff_entitlement_assign"),
+    path("staff/loyalty-plans/", FidelidadeStaffLoyaltyPlansApiView.as_view(), name="staff_loyalty_plans"),
 ]

@@ -13,6 +13,9 @@ from djangoapp.fidelidade.ledger import (
     get_ledger_balance_milli,
     get_today_credited_points_milli,
 )
+from djangoapp.fidelidade.services.entitlement_query_service import (
+    get_effective_entitlement_for_user,
+)
 from djangoapp.fidelidade.services.user_lookup_service import (
     UserLookupNotFound,
     find_user_by_query,
@@ -87,6 +90,8 @@ class FidelidadeStaffUserLookupApiView(APIView):
             ]
         ).strip()
 
+        effective_entitlement = get_effective_entitlement_for_user(user=hit.user)
+
         payload = {
             "user_id": hit.user.id,
             "nome": nome,
@@ -109,6 +114,29 @@ class FidelidadeStaffUserLookupApiView(APIView):
             "saldo_total": saldo_total_display,
             "pontos_disponiveis": disponiveis_display,
             "pontos_indisponiveis": indisponiveis_display,
+
+            # Loyalty
+            "loyalty": {
+      # English comment: Effective plan used for purchase calculations.
+      "effective_plan": {
+          "code": effective_entitlement.plan.code,
+          "title": effective_entitlement.plan.title,
+          "kind": effective_entitlement.plan.kind,
+          "is_default": effective_entitlement.is_default,
+      },
+
+      # English comment: Raw entitlement status (if any), for staff validation UI.
+      "entitlement": None if not effective_entitlement.entitlement else {
+          "id": effective_entitlement.entitlement.pk,
+          "status": effective_entitlement.entitlement.status,
+          "valid_from": effective_entitlement.entitlement.valid_from,
+          "valid_to": effective_entitlement.entitlement.valid_to,
+          "proof_type": effective_entitlement.entitlement.proof_type,
+          "proof_ref": effective_entitlement.entitlement.proof_ref,
+          "approved_by": effective_entitlement.entitlement.approved_by_id,
+          "is_valid_now": effective_entitlement.entitlement.is_valid_now(),
+      },
+  },
         }
 
         ser = StaffUserLookupResponseSerializer(payload)

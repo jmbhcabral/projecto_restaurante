@@ -26,3 +26,6 @@ class StaffUserLookupResponseSerializer(serializers.Serializer):
     saldo_total = serializers.CharField()
     pontos_disponiveis = serializers.CharField()
     pontos_indisponiveis = serializers.CharField()
+
+    # Loyalty
+    loyalty = serializers.DictField()
