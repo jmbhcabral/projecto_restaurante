@@ -14,7 +14,7 @@ from djangoapp.fidelidade.ledger import (
     get_today_credited_points_milli,
 )
 from djangoapp.fidelidade.services.entitlement_query_service import (
-    get_effective_entitlement_for_user,
+    get_effective_plan_for_user,
 )
 from djangoapp.fidelidade.services.user_lookup_service import (
     UserLookupNotFound,
@@ -90,7 +90,7 @@ class FidelidadeStaffUserLookupApiView(APIView):
             ]
         ).strip()
 
-        effective_entitlement = get_effective_entitlement_for_user(user=hit.user)
+        effective_plan = get_effective_plan_for_user(user=hit.user)
 
         payload = {
             "user_id": hit.user.id,
@@ -119,22 +119,22 @@ class FidelidadeStaffUserLookupApiView(APIView):
             "loyalty": {
       # English comment: Effective plan used for purchase calculations.
       "effective_plan": {
-          "code": effective_entitlement.plan.code,
-          "title": effective_entitlement.plan.title,
-          "kind": effective_entitlement.plan.kind,
-          "is_default": effective_entitlement.is_default,
+          "code": effective_plan.plan.code,
+          "title": effective_plan.plan.title,
+          "kind": effective_plan.plan.kind,
+          "is_default": effective_plan.is_default,
       },
 
       # English comment: Raw entitlement status (if any), for staff validation UI.
-      "entitlement": None if not effective_entitlement.entitlement else {
-          "id": effective_entitlement.entitlement.pk,
-          "status": effective_entitlement.entitlement.status,
-          "valid_from": effective_entitlement.entitlement.valid_from,
-          "valid_to": effective_entitlement.entitlement.valid_to,
-          "proof_type": effective_entitlement.entitlement.proof_type,
-          "proof_ref": effective_entitlement.entitlement.proof_ref,
-          "approved_by": effective_entitlement.entitlement.approved_by_id,
-          "is_valid_now": effective_entitlement.entitlement.is_valid_now(),
+      "entitlement": None if not effective_plan.entitlement else {
+          "id": effective_plan.entitlement.pk,
+          "status": effective_plan.entitlement.status,
+          "valid_from": effective_plan.entitlement.valid_from,
+          "valid_to": effective_plan.entitlement.valid_to,
+          "proof_type": effective_plan.entitlement.proof_type,
+          "proof_ref": effective_plan.entitlement.proof_ref,
+          "approved_by": effective_plan.entitlement.approved_by_id,
+          "is_valid_now": effective_plan.entitlement.is_valid_now(),
       },
   },
         }
