@@ -320,7 +320,7 @@ CELERY_BEAT_SCHEDULE = {
     },
     "progresso_monthly_top_spender_award": {
         "task": "djangoapp.progresso.tasks.task_award_top_spender_month",
-        "schedule": crontab(hour=2, minute=10),
+        "schedule": crontab(day_of_month=1, hour=2, minute=10),
         "options": {"expires": 60 * 60},
     },
 }

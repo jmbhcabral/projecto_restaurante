@@ -21,6 +21,14 @@ class AwardResult:
     winner_total_cents: int
     reason: str
 
+def _previous_month_dt(now: datetime) -> datetime:
+    # Move to previous month keeping timezone-aware datetime.
+    year = now.year
+    month = now.month
+    if month == 1:
+        return now.replace(year=year - 1, month=12, day=1, hour=0, minute=0, second=0, microsecond=0)
+    return now.replace(month=month - 1, day=1, hour=0, minute=0, second=0, microsecond=0)
+
 
 def _period_key_from_dt(dt: datetime) -> str:
     return f"{dt.year:04d}-{dt.month:02d}"
@@ -50,7 +58,7 @@ def _get_month_snapshot(*, now: datetime | None = None) -> LeaderboardSnapshot |
             metric=LeaderboardSnapshot.Metric.SPEND_CENTS,
             eligible_min_cents=0,  # all purchases
         )
-        .order_by("-created_at")
+        .order_by("-generated_at", "-id")
         .first()
     )
 
@@ -67,7 +75,8 @@ def award_top_spender_month(
     Uses existing monthly leaderboard snapshot (eligible_min_cents=0).
     """
     now = now or timezone.now()
-    snap = _get_month_snapshot(now=now)
+    target_now = _previous_month_dt(now)
+    snap = _get_month_snapshot(now=target_now)
 
     if not snap:
         return AwardResult(
