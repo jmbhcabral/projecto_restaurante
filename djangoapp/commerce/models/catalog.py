@@ -127,27 +127,44 @@ class ProductDefaultIngredient(TimeStampedModel):
 
 class ProductPrice(TimeStampedModel):
     """
-    - Stores price history for a product
-    - Only one active price at a time
+    Price history for a product.
+    We pick the latest price where valid_from <= now (or cart.created_at).
     """
+    class Tier(models.TextChoices):
+        ADULT = "adult", "Adult"
+        KIDS = "kids", "Kids"
+
     product = models.ForeignKey(
         Product,
         on_delete=models.CASCADE,
         related_name="prices"
     )
+
+    tier = models.CharField(
+        max_length=16,
+        choices=Tier.choices,
+        default=Tier.ADULT,
+        db_index=True,
+    )
+
     price = models.DecimalField(max_digits=10, decimal_places=2)
     valid_from = models.DateTimeField()
 
     class Meta:
         indexes = [
-            models.Index(fields=["product", "-valid_from"]),
+            models.Index(fields=["product", "tier", "-valid_from"]),
         ]
         constraints = [
             models.CheckConstraint(
                 check=models.Q(price__gte=0),
                 name="product_price_non_negative",
             ),
+            # Não deixar duplicar o mesmo "momento" do mesmo tier
+            models.UniqueConstraint(
+                fields=["product", "tier", "valid_from"],
+                name="uniq_product_price_tier_valid_from",
+            ),
         ]
 
     def __str__(self) -> str:
-        return f"{self.product.sku} @ {self.price} (from {self.valid_from})"
+        return f"{self.product.sku} [{self.tier}] @ {self.price} (from {self.valid_from})"

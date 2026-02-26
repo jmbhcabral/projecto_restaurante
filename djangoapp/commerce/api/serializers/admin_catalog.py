@@ -61,7 +61,7 @@ class AdminIngredientSerializer(serializers.ModelSerializer):
 class AdminProductPriceSerializer(serializers.ModelSerializer):
     class Meta:
         model = ProductPrice
-        fields = ("id", "product", "price", "valid_from", "created_at", "updated_at")
+        fields = ("id", "product", "tier", "price", "valid_from", "created_at", "updated_at")
         read_only_fields = ("id", "created_at", "updated_at")
 
     def validate_price(self, value: Decimal) -> Decimal:

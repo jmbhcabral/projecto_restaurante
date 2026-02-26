@@ -12,6 +12,9 @@ from djangoapp.commerce.models.pricing import AddOnOption
 
 
 class Order(TimeStampedModel):
+    class PricingTier(models.TextChoices):
+        ADULT = "adult", "Adult"
+        KIDS = "kids", "Kids"
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         SUBMITTED = "submitted", "Submitted"
@@ -43,6 +46,13 @@ class Order(TimeStampedModel):
     paid_at = models.DateTimeField(null=True, blank=True)
     confirmed_at = models.DateTimeField(null=True, blank=True)
     kitchen_sent_at = models.DateTimeField(null=True, blank=True)
+
+    pricing_tier = models.CharField(
+        max_length=16,
+        choices=PricingTier.choices,
+        default=PricingTier.ADULT,
+        db_index=True,
+    )
     
     class Meta:
         constraints = [
@@ -54,13 +64,23 @@ class Order(TimeStampedModel):
 
 
 class OrderItem(TimeStampedModel):
+    class AppliedTier(models.TextChoices):
+        ADULT = "adult", "Adult"
+        KIDS = "kids", "Kids"
+
     order = models.ForeignKey(Order, on_delete=models.CASCADE, related_name="items")
     product = models.ForeignKey(Product, on_delete=models.PROTECT)
 
     quantity = models.PositiveIntegerField(default=1)
 
-    # snapshot of product base price at purchase time
     unit_base_price = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+
+    applied_tier = models.CharField(
+        max_length=16,
+        choices=AppliedTier.choices,
+        default=AppliedTier.ADULT,
+        db_index=True,
+    )
 
     note = models.CharField(max_length=280, blank=True, default="")
 

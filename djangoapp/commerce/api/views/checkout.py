@@ -54,6 +54,7 @@ class CheckoutViewSet(viewsets.ViewSet):
             discounts="0.00",
             taxes="0.00",
             total=subtotal,
+            pricing_tier=cart.pricing_tier,  
         )
 
         # Copy items + snapshots
@@ -62,7 +63,8 @@ class CheckoutViewSet(viewsets.ViewSet):
                 order=order,
                 product=ci.product,
                 quantity=ci.quantity,
-                unit_base_price=ci.product.base_price,
+                unit_base_price=ci.unit_price,    
+                applied_tier=ci.applied_tier,      
                 note=ci.note,
             )
 

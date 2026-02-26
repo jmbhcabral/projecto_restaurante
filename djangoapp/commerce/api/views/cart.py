@@ -4,6 +4,7 @@ from __future__ import annotations
 from typing import Any, Mapping, cast
 
 from django.db import transaction
+from django.utils import timezone
 from rest_framework import status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
@@ -16,6 +17,8 @@ from djangoapp.commerce.api.serializers.cart import (
     CartRemoveAddonInputSerializer,
     CartRemoveDefaultIngredientInputSerializer,
     CartSerializer,
+    CartStartInputSerializer,
+    CartUpdateContextInputSerializer,
     CartUpdateItemInputSerializer,
 )
 from djangoapp.commerce.models import (
@@ -23,23 +26,34 @@ from djangoapp.commerce.models import (
     Cart,
     CartItem,
     CartItemAddOn,
-    CartItemComboSelection,
     CartItemRemovedIngredient,
-    ComboChoiceGroup,
-    ComboChoiceOption,
     Product,
     ProductDefaultIngredient,
 )
+from djangoapp.commerce.models.cart import CounterSequence
 from djangoapp.commerce.services.cart_loader import load_cart
+from djangoapp.commerce.services.cart_ops import cart_add_item
+from djangoapp.commerce.services.pricing_resolver import resolve_product_price
 
 
-def get_or_create_active_cart(request) -> Cart:
-    # English comments: enterprise: support authenticated + session carts
-    user = request.user if request.user.is_authenticated else None
+def _ensure_session_key(request) -> str:
+    """
+    Guarantee that request.session has a session_key (critical for anonymous carts).
+    """
     session_key = request.session.session_key or ""
     if not session_key:
         request.session.save()
         session_key = request.session.session_key or ""
+    return session_key
+
+
+def get_or_create_active_cart(request) -> Cart:
+    """
+    Fallback for older flows.
+    POS should preferably call POST /cart/start to set context (tier/mode/fulfillment).
+    """
+    user = request.user if request.user.is_authenticated else None
+    session_key = _ensure_session_key(request)
 
     cart, _ = Cart.objects.get_or_create(
         is_active=True,
@@ -50,85 +64,93 @@ def get_or_create_active_cart(request) -> Cart:
     return cart
 
 
-def _apply_combo_selections(item: CartItem, selections: list[dict[str, Any]]) -> None:
-    combo = item.product
-
-    groups = (
-        ComboChoiceGroup.objects
-        .filter(combo=combo)
-        .order_by("sort_order", "pk")
-    )
-
-    group_by_id = {group.pk: group for group in groups}
-    counts: dict[int, int] = {group.pk: 0 for group in groups}
-
-    if groups.exists() and not selections:
-        for group in groups:
-            if group.min_select > 0:
-                raise ValueError("Este menu requer seleções obrigatórias (ex: bebida e acompanhamento).")
-
-    seen_option_ids: set[int] = set()
-
-    for s in selections:
-        group_id = int(s["group_id"])
-        option_id = int(s["option_id"])
-        qty = int(s.get("quantity", 1))
-
-        if qty < 1:
-            raise ValueError("Seleção inválida: quantity tem de ser >= 1.")
-
-        if option_id in seen_option_ids:
-            raise ValueError("Seleção inválida: opção repetida.")
-        seen_option_ids.add(option_id)
-
-        g = group_by_id.get(group_id)
-        if g is None:
-            raise ValueError("Seleção inválida: grupo não pertence a este combo.")
-
-        try:
-            opt = (
-                ComboChoiceOption.objects
-                .select_related("group", "product", "group__combo")
-                .get(pk=option_id)
-            )
-        except ComboChoiceOption.DoesNotExist:
-            raise ValueError("Seleção inválida: opção não encontrada.")
-
-        if opt.group.pk != g.pk:
-            raise ValueError("Seleção inválida: opção não pertence ao grupo.")
-
-        if not opt.is_active:
-            raise ValueError("Seleção inválida: opção inativa.")
-
-        if opt.product.status != Product.Status.ACTIVE or not opt.product.is_sellable:
-            raise ValueError("Seleção inválida: produto da opção indisponível.")
-
-        CartItemComboSelection.objects.create(
-            item=item,
-            group=g,
-            option=opt,
-            quantity=qty,
-        )
-        counts[g.pk] += qty
-
-        if counts[g.pk] > g.max_select:
-            raise ValueError(f"Selecionaste demasiado em '{g.name}'.")
-
-    for group in groups:
-        c = counts[group.pk]
-        if c < group.min_select:
-            raise ValueError(f"Falta selecionar em '{group.name}'.")
-
-
 class CartViewSet(viewsets.ViewSet):
     permission_classes = [IsCartOwner]
 
-    def retrieve(self, request, pk=None):
+    @action(detail=False, methods=["post"], url_path="start")
+    @transaction.atomic
+    def start(self, request):
+        """
+        POST /api/commerce/cart/start/
+
+        POS onboarding:
+        - close previous active cart (same owner)
+        - create new cart with context:
+          pricing_tier + service_mode (counter/table) + fulfillment (eat_in/takeaway)
+        - if counter: allocate daily sequential counter_number
+        """
+        inp = CartStartInputSerializer(data=request.data)
+        inp.is_valid(raise_exception=True)
+        data = cast(Mapping[str, Any], inp.validated_data)
+
+        user = request.user if request.user.is_authenticated else None
+        session_key = _ensure_session_key(request)
+
+        # Close previous active cart (POS-friendly)
+        Cart.objects.filter(
+            is_active=True,
+            user=user,
+            session_key="" if user else session_key,
+        ).update(is_active=False, updated_at=timezone.now())
+
+        pricing_tier = str(data["pricing_tier"])
+        service_mode = str(data.get("service_mode", Cart.ServiceMode.COUNTER))
+        fulfillment = str(data.get("fulfillment", Cart.Fulfillment.EAT_IN))
+        table_number = data.get("table_number")
+        party_size = data.get("party_size")
+
+        counter_number = None
+        if service_mode == Cart.ServiceMode.COUNTER:
+            today = timezone.localdate()
+            seq, _ = CounterSequence.objects.select_for_update().get_or_create(day=today)
+            seq.last_number += 1
+            seq.save(update_fields=["last_number", "updated_at"])
+            counter_number = seq.last_number
+
+        cart = Cart.objects.create(
+            user=user,
+            session_key="" if user else session_key,
+            is_active=True,
+            pricing_tier=pricing_tier,
+            service_mode=service_mode,
+            fulfillment=fulfillment,
+            counter_number=counter_number,
+            table_number=table_number if service_mode == Cart.ServiceMode.TABLE else None,
+            party_size=party_size if service_mode == Cart.ServiceMode.TABLE else None,
+        )
+
+        # Keep permissions behavior consistent
+        self.check_object_permissions(request, cart)
+
+        cart = load_cart(cart.pk)
+        return Response(CartSerializer(cart).data, status=status.HTTP_201_CREATED)
+
+    # ✅ Prefer this over retrieve()
+    @action(detail=False, methods=["get"], url_path="me")
+    def me(self, request):
+        """
+        GET /api/commerce/cart/me/
+        Returns the active cart for the current owner (user or session).
+        """
         cart = get_or_create_active_cart(request)
         self.check_object_permissions(request, cart)
 
         cart = load_cart(cart.pk)
-        return Response(CartSerializer(cart).data)
+        return Response(CartSerializer(cart).data, status=status.HTTP_200_OK)
+
+    # (Optional) Keep retrieve only if you really need it.
+    # Otherwise remove it to avoid confusion with /cart/{pk}/.
+    def retrieve(self, request, pk=None):
+        """
+        GET /api/commerce/cart/{pk}/
+        NOTE: This implementation ignores pk and returns the active cart.
+        Recommended: remove this method and use GET /cart/me/ instead.
+        """
+        cart = get_or_create_active_cart(request)
+        self.check_object_permissions(request, cart)
+
+        cart = load_cart(cart.pk)
+        return Response(CartSerializer(cart).data, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["post"], url_path="items")
     @transaction.atomic
@@ -144,25 +166,17 @@ class CartViewSet(viewsets.ViewSet):
         qty = int(data["quantity"])
         note = str(data.get("note", ""))
 
-        item = CartItem.objects.create(
-            cart=cart,
-            product_id=product_id,
-            quantity=qty,
-            note=note,
-        )
-
-        # Determine product type explicitly (small + predictable query)
-        product_type = (
-            Product.objects
-            .only("product_type")
-            .get(pk=product_id)
-            .product_type
-        )
+        # serializer already validated existence + sellable; ok to fetch
+        product = Product.objects.get(pk=product_id)
 
         try:
-            if product_type == Product.ProductType.COMBO:
-                selections = list(cast(list[dict[str, Any]], data.get("selections", [])))
-                _apply_combo_selections(item=item, selections=selections)
+            cart_add_item(
+                cart=cart,
+                product=product,
+                quantity=qty,
+                note=note,
+                selections=list(cast(list[dict[str, Any]], data.get("selections", []))),
+            )
         except ValueError as e:
             raise ValidationError({"detail": str(e)})
 
@@ -191,7 +205,7 @@ class CartViewSet(viewsets.ViewSet):
         item.save(update_fields=update_fields)
 
         cart = load_cart(cart.pk)
-        return Response(CartSerializer(cart).data)
+        return Response(CartSerializer(cart).data, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["delete"], url_path=r"items/(?P<item_id>\d+)")
     @transaction.atomic
@@ -204,7 +218,7 @@ class CartViewSet(viewsets.ViewSet):
             return Response({"detail": "Item não encontrado."}, status=status.HTTP_404_NOT_FOUND)
 
         cart = load_cart(cart.pk)
-        return Response(CartSerializer(cart).data)
+        return Response(CartSerializer(cart).data, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["post"], url_path=r"items/(?P<item_id>\d+)/addons")
     @transaction.atomic
@@ -223,7 +237,7 @@ class CartViewSet(viewsets.ViewSet):
 
         option = AddOnOption.objects.select_related("group", "group__product").get(pk=int(data["option_id"]))
 
-        if option.group.product.pk != item.product.pk:
+        if option.group.product_id != item.product_id:
             return Response({"detail": "Extra não pertence a este produto."}, status=status.HTTP_400_BAD_REQUEST)
 
         addon, created = CartItemAddOn.objects.get_or_create(
@@ -258,7 +272,7 @@ class CartViewSet(viewsets.ViewSet):
             return Response({"detail": "Extra não encontrado."}, status=status.HTTP_404_NOT_FOUND)
 
         cart = load_cart(cart.pk)
-        return Response(CartSerializer(cart).data)
+        return Response(CartSerializer(cart).data, status=status.HTTP_200_OK)
 
     @action(detail=False, methods=["post"], url_path=r"items/(?P<item_id>\d+)/remove-ingredient")
     @transaction.atomic
@@ -277,13 +291,101 @@ class CartViewSet(viewsets.ViewSet):
         ingredient_id = int(data["ingredient_id"])
 
         is_default = ProductDefaultIngredient.objects.filter(
-            product_id=item.product.pk,
+            product_id=item.product_id,
             ingredient_id=ingredient_id,
         ).exists()
         if not is_default:
-            return Response({"detail": "Só podes remover ingredientes base deste produto."}, status=status.HTTP_400_BAD_REQUEST)
+            return Response(
+                {"detail": "Só podes remover ingredientes base deste produto."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
         CartItemRemovedIngredient.objects.get_or_create(item=item, ingredient_id=ingredient_id)
 
         cart = load_cart(cart.pk)
-        return Response(CartSerializer(cart).data)
+        return Response(CartSerializer(cart).data, status=status.HTTP_200_OK)
+
+    @action(detail=False, methods=["patch"], url_path="context")
+    @transaction.atomic
+    def update_context(self, request):
+        """
+        PATCH /api/commerce/cart/context/
+
+        Allows:
+        - change fulfillment anytime (eat_in/takeaway)
+        - change tier anytime; if cart has items => auto reprice base snapshots
+        - change service_mode only if no items (or force with reprice_items=true)
+        """
+        cart = get_or_create_active_cart(request)
+        self.check_object_permissions(request, cart)
+
+        inp = CartUpdateContextInputSerializer(data=request.data)
+        inp.is_valid(raise_exception=True)
+        data = cast(Mapping[str, Any], inp.validated_data)
+
+        new_tier = data.get("pricing_tier", cart.pricing_tier)
+        new_service_mode = data.get("service_mode", cart.service_mode)
+        new_fulfillment = data.get("fulfillment", cart.fulfillment)
+        reprice_items = bool(data.get("reprice_items", False))
+
+        has_items = cart.items.exists()
+        tier_changed = new_tier != cart.pricing_tier
+        service_mode_changed = new_service_mode != cart.service_mode
+
+        # If tier changed and there are items => always reprice
+        if has_items and tier_changed:
+            reprice_items = True
+
+        # Block changing service_mode with items unless explicitly forced
+        if has_items and service_mode_changed and not reprice_items:
+            raise ValidationError(
+                {
+                    "detail": (
+                        "Carrinho já tem itens. "
+                        "Para mudar service_mode, envia reprice_items=true "
+                        "(ou cria um carrinho novo)."
+                    )
+                }
+            )
+
+        cart.pricing_tier = new_tier
+        cart.service_mode = new_service_mode
+        cart.fulfillment = new_fulfillment
+
+        if new_service_mode == Cart.ServiceMode.TABLE:
+            cart.table_number = data.get("table_number", cart.table_number)
+            cart.party_size = data.get("party_size", cart.party_size)
+            cart.counter_number = None
+
+        elif new_service_mode == Cart.ServiceMode.COUNTER:
+            cart.table_number = None
+            cart.party_size = None
+            if cart.counter_number is None:
+                today = timezone.localdate()
+                seq, _ = CounterSequence.objects.select_for_update().get_or_create(day=today)
+                seq.last_number += 1
+                seq.save(update_fields=["last_number", "updated_at"])
+                cart.counter_number = seq.last_number
+
+        cart.save(
+            update_fields=[
+                "pricing_tier",
+                "service_mode",
+                "fulfillment",
+                "counter_number",
+                "table_number",
+                "party_size",
+                "updated_at",
+            ]
+        )
+
+        if has_items and reprice_items:
+            now = timezone.now()
+            for item in cart.items.select_for_update().select_related("product").all():
+                item.unit_price = resolve_product_price(item.product, new_tier, at=cart.created_at)
+                item.applied_tier = new_tier
+                item.priced_at = now
+                item.save(update_fields=["unit_price", "applied_tier", "priced_at", "updated_at"])
+
+        cart = load_cart(cart.pk)
+        return Response(CartSerializer(cart).data, status=status.HTTP_200_OK)
