@@ -16,6 +16,7 @@ from .catalog import (
     ProductPrice,
 )
 from .combos import ComboChoiceGroup, ComboChoiceOption
+from .menu import MenuCategoryVisibility, MenuProductVisibility, MenuProfile
 from .ops import KitchenPrinter, PosDevice, TicketCounter
 from .order import (
     Order,
@@ -53,4 +54,7 @@ __all__ = [
     "KitchenPrinter",
     "ComboChoiceGroup",
     "ComboChoiceOption",
+    "MenuProfile",
+    "MenuCategoryVisibility",
+    "MenuProductVisibility",
 ]
