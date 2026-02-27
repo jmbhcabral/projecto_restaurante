@@ -9,7 +9,9 @@ from .cart import (
 from .catalog import (
     Category,
     Ingredient,
+    IngredientComponent,
     IngredientPrice,
+    IngredientUnit,
     Product,
     ProductComponent,
     ProductDefaultIngredient,
@@ -34,6 +36,8 @@ __all__ = [
     "ProductImage",
     "Ingredient",
     "IngredientPrice",
+    "IngredientComponent",
+    "IngredientUnit",
     "ProductDefaultIngredient",
     "ProductPrice",
     "ProductComponent",

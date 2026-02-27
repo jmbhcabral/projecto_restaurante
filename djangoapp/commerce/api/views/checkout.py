@@ -1,4 +1,4 @@
-# djangoapp/commerce/api/views/checkout.py
+# ./djangoapp/commerce/api/views/checkout.py
 from __future__ import annotations
 
 import secrets
@@ -9,8 +9,6 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from djangoapp.commerce.api.permissions import IsCartOwner
-
-# from djangoapp.commerce.api.serializers.cart import CartSerializer
 from djangoapp.commerce.api.serializers.checkout import CheckoutInputSerializer
 from djangoapp.commerce.api.views.cart import get_or_create_active_cart
 from djangoapp.commerce.models import (
@@ -43,7 +41,6 @@ class CheckoutViewSet(viewsets.ViewSet):
 
         subtotal = calc_cart_totals(cart)
 
-        # generate stable public code (ticket number)
         public_code = secrets.token_hex(6).upper()
 
         order = Order.objects.create(
@@ -54,38 +51,39 @@ class CheckoutViewSet(viewsets.ViewSet):
             discounts="0.00",
             taxes="0.00",
             total=subtotal,
-            pricing_tier=cart.pricing_tier,  
+            pricing_tier=cart.pricing_tier,
         )
 
-        # Copy items + snapshots
         for ci in cart.items.all():
             oi = OrderItem.objects.create(
                 order=order,
                 product=ci.product,
                 quantity=ci.quantity,
-                unit_base_price=ci.unit_price,    
-                applied_tier=ci.applied_tier,      
+                unit_base_price=ci.unit_price,
+                applied_tier=ci.applied_tier,
                 note=ci.note,
             )
 
-            # Add-ons snapshot
             for a in ci.addons.all():
+                fp = getattr(a.option, "fiscal_product", None)
+
                 OrderItemAddOn.objects.create(
                     item=oi,
                     option=a.option,
                     ingredient_name=a.option.ingredient.name,
                     unit_price=a.option.price,
                     quantity=a.quantity,
+                    fiscal_sku=getattr(fp, "sku", "") if fp else "",
+                    fiscal_name=getattr(fp, "name", "") if fp else "",
+                    fiscal_barcode=getattr(fp, "barcode", "") if fp else "",
                 )
 
-            # Removed ingredients snapshot (no price effect)
             for r in ci.removed_ingredients.all():
                 OrderItemRemovedIngredient.objects.create(
                     item=oi,
                     ingredient_name=r.ingredient.name,
                 )
 
-            # Combo selections snapshot
             for s in ci.combo_selections.all():
                 OrderItemComboSelection.objects.create(
                     item=oi,
@@ -95,7 +93,7 @@ class CheckoutViewSet(viewsets.ViewSet):
                     unit_price_delta=s.option.price_delta,
                     quantity=s.quantity,
                 )
-        # Close cart
+
         cart.is_active = False
         cart.save(update_fields=["is_active", "updated_at"])
 

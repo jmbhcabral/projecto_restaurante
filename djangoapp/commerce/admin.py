@@ -1,3 +1,6 @@
+# ./djangoapp/commerce/admin.py
+from __future__ import annotations
+
 from django.contrib import admin
 
 from djangoapp.commerce.models import (
@@ -9,6 +12,7 @@ from djangoapp.commerce.models import (
     CartItemRemovedIngredient,
     Category,
     Ingredient,
+    IngredientComponent,
     IngredientPrice,
     Order,
     OrderItem,
@@ -21,13 +25,23 @@ from djangoapp.commerce.models import (
 
 @admin.register(Category)
 class CategoryAdmin(admin.ModelAdmin):
-    list_display = ("name", "slug", "created_at")
+    # English comment: If Category.parent exists, show it for hierarchy clarity.
+    list_display = ("name", "slug", "parent", "created_at")
     search_fields = ("name", "slug")
+    list_filter = ("parent",)
+    autocomplete_fields = ("parent",)
 
 
 class ProductDefaultIngredientInline(admin.TabularInline):
     model = ProductDefaultIngredient
     extra = 1
+    autocomplete_fields = ("ingredient",)
+
+
+class AddOnOptionInline(admin.TabularInline):
+    model = AddOnOption
+    extra = 1
+    autocomplete_fields = ("ingredient", "fiscal_product")
 
 
 class AddOnGroupInline(admin.TabularInline):
@@ -40,19 +54,26 @@ class ProductAdmin(admin.ModelAdmin):
     list_display = ("sku", "name", "base_price", "status", "is_sellable")
     search_fields = ("sku", "name")
     list_filter = ("status", "is_sellable", "category")
+    autocomplete_fields = ("category",)
     inlines = [ProductDefaultIngredientInline, AddOnGroupInline]
-
-
-class AddOnOptionInline(admin.TabularInline):
-    model = AddOnOption
-    extra = 1
 
 
 @admin.register(AddOnGroup)
 class AddOnGroupAdmin(admin.ModelAdmin):
     list_display = ("name", "product", "min_select", "max_select")
     search_fields = ("name", "product__sku", "product__name")
+    autocomplete_fields = ("product",)
     inlines = [AddOnOptionInline]
+
+
+class IngredientComponentInline(admin.TabularInline):
+    # English comment: Recipe/BOM editor for composite ingredients.
+    model = IngredientComponent
+    fk_name = "parent"
+    extra = 0
+    autocomplete_fields = ("component",)
+    fields = ("component", "quantity", "unit", "created_at", "updated_at")
+    readonly_fields = ("created_at", "updated_at")
 
 
 @admin.register(Ingredient)
@@ -60,6 +81,7 @@ class IngredientAdmin(admin.ModelAdmin):
     list_display = ("name", "is_active")
     search_fields = ("name",)
     list_filter = ("is_active",)
+    inlines = [IngredientComponentInline]
 
 
 @admin.register(IngredientPrice)
@@ -67,6 +89,7 @@ class IngredientPriceAdmin(admin.ModelAdmin):
     list_display = ("ingredient", "price", "valid_from", "created_at")
     list_filter = ("ingredient",)
     ordering = ("ingredient", "-valid_from")
+    autocomplete_fields = ("ingredient",)
 
 
 # Carts / Orders (optional in admin; keep read-only in real ops)

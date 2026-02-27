@@ -13,11 +13,8 @@ from djangoapp.commerce.models import Category, Product
 
 
 class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    Public read-only categories.
-    """
     serializer_class = CategorySerializer
-    queryset = Category.objects.all().order_by("name")
+    queryset = Category.objects.select_related("parent").all().order_by("parent_id", "name")
 
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):

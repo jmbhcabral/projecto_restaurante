@@ -7,9 +7,11 @@ from djangoapp.commerce.models import Category, Product
 
 
 class CategorySerializer(serializers.ModelSerializer):
+    parent_id = serializers.IntegerField(source="parent_id", read_only=True)
+
     class Meta:
         model = Category
-        fields = ("id", "name", "slug")
+        fields = ("id", "name", "slug", "parent_id")
 
 
 class ProductListSerializer(serializers.ModelSerializer):
