@@ -1,4 +1,4 @@
-# djangoapp/commerce/api/serializers/catalog.py
+# ./djangoapp/commerce/api/serializers/catalog.py
 from __future__ import annotations
 
 from rest_framework import serializers
@@ -33,6 +33,9 @@ class ProductListSerializer(serializers.ModelSerializer):
 class ProductDetailSerializer(serializers.ModelSerializer):
     category = CategorySerializer(read_only=True)
 
+    # English comment: Default ingredients that make up the product (burger composition).
+    default_ingredients = serializers.SerializerMethodField()
+
     class Meta:
         model = Product
         fields = (
@@ -45,8 +48,14 @@ class ProductDetailSerializer(serializers.ModelSerializer):
             "is_sellable",
             "product_type",
             "category",
+            "default_ingredients",
             "created_at",
             "updated_at",
         )
 
-
+    def get_default_ingredients(self, obj: Product):
+        # English comment: `default_ingredients__ingredient` should be prefetched in the viewset.
+        return [
+            {"id": di.ingredient_id, "name": di.ingredient.name}
+            for di in obj.default_ingredients.all()
+        ]

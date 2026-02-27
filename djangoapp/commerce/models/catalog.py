@@ -1,4 +1,4 @@
-# djangoapp/commerce/models/catalog.py
+# ./djangoapp/commerce/models/catalog.py
 from __future__ import annotations
 
 from decimal import Decimal
@@ -15,6 +15,7 @@ class TimeStampedModel(models.Model):
     class Meta:
         abstract = True
 
+
 class Category(TimeStampedModel):
     name = models.CharField(max_length=120, unique=True)
     slug = models.SlugField(max_length=140, unique=True)
@@ -22,14 +23,15 @@ class Category(TimeStampedModel):
     def __str__(self):
         return self.name
 
+
 class Product(TimeStampedModel):
     class Status(models.TextChoices):
-        ACTIVE = 'active', 'Active'
-        INACTIVE = 'inactive', 'Inactive'
+        ACTIVE = "active", "Active"
+        INACTIVE = "inactive", "Inactive"
 
     class ProductType(models.TextChoices):
-        SINGLE = 'single', 'Single'
-        COMBO = 'combo', 'Combo'
+        SINGLE = "single", "Single"
+        COMBO = "combo", "Combo"
 
     sku = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=200)
@@ -37,16 +39,27 @@ class Product(TimeStampedModel):
     category = models.ForeignKey(Category, null=True, blank=True, on_delete=models.SET_NULL)
 
     # Store price as Decimal to avoid floating point precision issues
-    base_price = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal('0.00'))
+    base_price = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
 
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.ACTIVE)
     is_sellable = models.BooleanField(default=True)
-    
+
     product_type = models.CharField(
         max_length=16,
         choices=ProductType.choices,
         default=ProductType.SINGLE,
     )
+
+    # English comment: Barcode used in the fiscal/POS system (EAN/UPC/Code128).
+    barcode = models.CharField(
+        max_length=32,
+        blank=True,
+        null=True,
+        unique=True,
+        db_index=True,
+        help_text="Código de barras do artigo no sistema de faturação. Opcional.",
+    )
+
     def __str__(self) -> str:
         return f"{self.name} - {self.sku}"
 
@@ -75,7 +88,7 @@ class ProductComponent(TimeStampedModel):
 
 class Ingredient(TimeStampedModel):
     name = models.CharField(max_length=120, unique=True)
-    is_active = models.BooleanField(default=True)  
+    is_active = models.BooleanField(default=True)
 
     def __str__(self):
         return self.name
@@ -130,6 +143,7 @@ class ProductPrice(TimeStampedModel):
     Price history for a product.
     We pick the latest price where valid_from <= now (or cart.created_at).
     """
+
     class Tier(models.TextChoices):
         ADULT = "adult", "Adult"
         KIDS = "kids", "Kids"
@@ -137,7 +151,7 @@ class ProductPrice(TimeStampedModel):
     product = models.ForeignKey(
         Product,
         on_delete=models.CASCADE,
-        related_name="prices"
+        related_name="prices",
     )
 
     tier = models.CharField(
@@ -159,7 +173,6 @@ class ProductPrice(TimeStampedModel):
                 check=models.Q(price__gte=0),
                 name="product_price_non_negative",
             ),
-            # Não deixar duplicar o mesmo "momento" do mesmo tier
             models.UniqueConstraint(
                 fields=["product", "tier", "valid_from"],
                 name="uniq_product_price_tier_valid_from",

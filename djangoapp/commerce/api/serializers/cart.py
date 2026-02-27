@@ -1,4 +1,4 @@
-# djangoapp/commerce/api/serializers/cart.py
+# ./djangoapp/commerce/api/serializers/cart.py
 from __future__ import annotations
 
 from rest_framework import serializers
@@ -15,9 +15,6 @@ from djangoapp.commerce.models import (
 )
 from djangoapp.commerce.services.pricing import calc_cart_item_total, calc_cart_totals
 
-# ---------------------------
-# Start Cart (POS onboarding)
-# ---------------------------
 
 class CartStartInputSerializer(serializers.Serializer):
     pricing_tier = serializers.ChoiceField(choices=Cart.PricingTier.choices)
@@ -32,7 +29,6 @@ class CartStartInputSerializer(serializers.Serializer):
         default=Cart.Fulfillment.EAT_IN,
     )
 
-    # Only for tables
     table_number = serializers.IntegerField(min_value=1, required=False)
     party_size = serializers.IntegerField(min_value=1, required=False)
 
@@ -54,20 +50,8 @@ class CartStartInputSerializer(serializers.Serializer):
 
         return attrs
 
+
 class CartUpdateContextInputSerializer(serializers.Serializer):
-    """
-    PATCH /api/commerce/cart/context/
-
-    Allows updating the cart "context":
-    - pricing_tier (adult/kids)
-    - service_mode (counter/table)
-    - fulfillment (eat_in/takeaway)
-    - table fields when service_mode=table
-
-    Safety:
-    - If cart has items, changing tier/service_mode is blocked by default.
-    - You can force repricing existing items with reprice_items=true.
-    """
     pricing_tier = serializers.ChoiceField(choices=Cart.PricingTier.choices, required=False)
     service_mode = serializers.ChoiceField(choices=Cart.ServiceMode.choices, required=False)
     fulfillment = serializers.ChoiceField(choices=Cart.Fulfillment.choices, required=False)
@@ -78,7 +62,6 @@ class CartUpdateContextInputSerializer(serializers.Serializer):
     reprice_items = serializers.BooleanField(required=False, default=False)
 
     def validate(self, attrs):
-        # We validate consistency ONLY if service_mode is being set/changed.
         service_mode = attrs.get("service_mode")
         table_number_present = "table_number" in attrs
         party_size_present = "party_size" in attrs
@@ -89,32 +72,44 @@ class CartUpdateContextInputSerializer(serializers.Serializer):
             )
 
         if service_mode == Cart.ServiceMode.TABLE:
-            # Must provide both if switching to TABLE
             if not table_number_present or attrs.get("table_number") in (None, 0):
                 raise serializers.ValidationError({"table_number": "Obrigatório quando service_mode=table."})
             if not party_size_present or attrs.get("party_size") in (None, 0):
                 raise serializers.ValidationError({"party_size": "Obrigatório quando service_mode=table."})
 
         if service_mode == Cart.ServiceMode.COUNTER:
-            # If switching to COUNTER, table fields should not be supplied
             if table_number_present and attrs.get("table_number") is not None:
                 raise serializers.ValidationError({"table_number": "Não aplicável quando service_mode=counter."})
             if party_size_present and attrs.get("party_size") is not None:
                 raise serializers.ValidationError({"party_size": "Não aplicável quando service_mode=counter."})
 
         return attrs
-# ---------------------------
-# Read serializers
-# ---------------------------
+
 
 class CartItemAddOnSerializer(serializers.ModelSerializer):
     option_id = serializers.IntegerField(source="option.pk", read_only=True)
     name = serializers.CharField(source="option.ingredient.name", read_only=True)
     unit_price = serializers.DecimalField(source="option.price", max_digits=10, decimal_places=2, read_only=True)
 
+    # ✅ prepared for printing/fiscal export
+    fiscal_product_id = serializers.IntegerField(source="option.fiscal_product.pk", read_only=True)
+    fiscal_sku = serializers.CharField(source="option.fiscal_product.sku", read_only=True)
+    fiscal_name = serializers.CharField(source="option.fiscal_product.name", read_only=True)
+    fiscal_barcode = serializers.CharField(source="option.fiscal_product.barcode", read_only=True)
+
     class Meta:
         model = CartItemAddOn
-        fields = ("id", "option_id", "name", "unit_price", "quantity")
+        fields = (
+            "id",
+            "option_id",
+            "name",
+            "unit_price",
+            "quantity",
+            "fiscal_product_id",
+            "fiscal_sku",
+            "fiscal_name",
+            "fiscal_barcode",
+        )
 
 
 class CartItemRemovedIngredientSerializer(serializers.ModelSerializer):
@@ -157,17 +152,18 @@ class CartItemSerializer(serializers.ModelSerializer):
     product_name = serializers.CharField(source="product.name", read_only=True)
     product_type = serializers.CharField(source="product.product_type", read_only=True)
 
+    # ✅ prepared for printing/fiscal export
+    product_barcode = serializers.CharField(source="product.barcode", read_only=True)
+
     addons = CartItemAddOnSerializer(many=True, read_only=True)
     removed_ingredients = CartItemRemovedIngredientSerializer(many=True, read_only=True)
     combo_selections = CartItemComboSelectionSerializer(many=True, read_only=True)
 
-    # snapshot fields (useful in UI/debug)
     base_unit_price = serializers.DecimalField(source="unit_price", max_digits=10, decimal_places=2, read_only=True)
     applied_tier = serializers.CharField(source="applied_tier", read_only=True)
     priced_at = serializers.DateTimeField(read_only=True)
 
-    # totals
-    unit_price = serializers.SerializerMethodField()   # unit FINAL (base + addons + deltas)
+    unit_price = serializers.SerializerMethodField()
     line_total = serializers.SerializerMethodField()
 
     class Meta:
@@ -178,6 +174,7 @@ class CartItemSerializer(serializers.ModelSerializer):
             "product_sku",
             "product_name",
             "product_type",
+            "product_barcode",
             "quantity",
             "note",
             "addons",
@@ -224,10 +221,6 @@ class CartSerializer(serializers.ModelSerializer):
         return str(calc_cart_totals(obj))
 
 
-# ---------------------------
-# Write serializers (commands)
-# ---------------------------
-
 class ComboSelectionInputSerializer(serializers.Serializer):
     group_id = serializers.IntegerField()
     option_id = serializers.IntegerField()
@@ -254,9 +247,10 @@ class CartAddItemInputSerializer(serializers.Serializer):
         p = getattr(self, "_product", None)
         if p is None:
             try:
-                p = Product.objects.get(pk=attrs.get("product_id"))
+                Product.objects.get(pk=attrs.get("product_id"))
             except Product.DoesNotExist:
                 raise serializers.ValidationError({"product_id": "Produto inválido."})
+        return attrs
 
 
 class CartUpdateItemInputSerializer(serializers.Serializer):

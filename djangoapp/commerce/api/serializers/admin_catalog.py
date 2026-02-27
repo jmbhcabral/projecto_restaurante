@@ -1,4 +1,4 @@
-# djangoapp/commerce/api/serializers/admin_catalog.py
+# ./djangoapp/commerce/api/serializers/admin_catalog.py
 from __future__ import annotations
 
 from decimal import Decimal
@@ -17,9 +17,6 @@ from djangoapp.commerce.models import (
     ProductPrice,
 )
 
-# ---------------------------
-# Admin: Category / Product
-# ---------------------------
 
 class AdminCategorySerializer(serializers.ModelSerializer):
     class Meta:
@@ -41,15 +38,12 @@ class AdminProductSerializer(serializers.ModelSerializer):
             "status",
             "is_sellable",
             "product_type",
+            "barcode",  # ✅ new
             "created_at",
             "updated_at",
         )
         read_only_fields = ("id", "created_at", "updated_at")
 
-
-# ---------------------------
-# Admin: Ingredient + Prices
-# ---------------------------
 
 class AdminIngredientSerializer(serializers.ModelSerializer):
     class Meta:
@@ -89,10 +83,6 @@ class AdminProductDefaultIngredientSerializer(serializers.ModelSerializer):
         read_only_fields = ("id", "created_at", "updated_at")
 
 
-# ---------------------------
-# Admin: Add-ons (Extras)
-# ---------------------------
-
 class AdminAddOnGroupSerializer(serializers.ModelSerializer):
     class Meta:
         model = AddOnGroup
@@ -124,6 +114,7 @@ class AdminAddOnOptionSerializer(serializers.ModelSerializer):
             "ingredient",
             "price",
             "is_active",
+            "fiscal_product",  # ✅ new
             "created_at",
             "updated_at",
         )
@@ -134,10 +125,6 @@ class AdminAddOnOptionSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError("O preço não pode ser negativo.")
         return value
 
-
-# ---------------------------
-# Admin: Product Images
-# ---------------------------
 
 class AdminProductImageSerializer(serializers.ModelSerializer):
     class Meta:
@@ -162,6 +149,7 @@ class AdminProductWithImagesSerializer(serializers.ModelSerializer):
             "status",
             "is_sellable",
             "product_type",
+            "barcode",  # ✅ new
             "images",
             "primary_image_url",
             "created_at",

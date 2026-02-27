@@ -1,4 +1,4 @@
-# djangoapp/commerce/api/views/admin_catalog.py
+# ./djangoapp/commerce/api/views/admin_catalog.py
 from __future__ import annotations
 
 from django.db import transaction
@@ -61,8 +61,7 @@ class AdminProductViewSet(AdminBaseViewSet):
         parser_classes=[MultiPartParser, FormParser],
     )
     def upload_image(self, request, pk: str | None = None):
-        
-        product = self.get_object()  # pyright: ignore[reportUnboundVariable]        
+        product = self.get_object()  # pyright: ignore[reportUnboundVariable]
 
         file_obj = request.FILES.get("file")
         if not file_obj:
@@ -129,6 +128,11 @@ class AdminAddOnGroupViewSet(AdminBaseViewSet):
 
 class AdminAddOnOptionViewSet(AdminBaseViewSet):
     serializer_class = AdminAddOnOptionSerializer
-    queryset = AddOnOption.objects.select_related("group", "ingredient", "group__product").all().order_by("group_id", "pk")
+    queryset = (
+        AddOnOption.objects
+        .select_related("group", "ingredient", "group__product", "fiscal_product")  # ✅ new
+        .all()
+        .order_by("group_id", "pk")
+    )
     search_fields = ["group__name", "ingredient__name", "group__product__sku", "group__product__name"]
     ordering_fields = ["pk", "price", "is_active", "created_at", "group"]

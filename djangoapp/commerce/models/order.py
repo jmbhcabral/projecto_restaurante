@@ -1,4 +1,4 @@
-# djangoapp/commerce/models/order.py
+# ./djangoapp/commerce/models/order.py
 from __future__ import annotations
 
 from decimal import Decimal
@@ -15,6 +15,7 @@ class Order(TimeStampedModel):
     class PricingTier(models.TextChoices):
         ADULT = "adult", "Adult"
         KIDS = "kids", "Kids"
+
     class Status(models.TextChoices):
         DRAFT = "draft", "Draft"
         SUBMITTED = "submitted", "Submitted"
@@ -53,7 +54,7 @@ class Order(TimeStampedModel):
         default=PricingTier.ADULT,
         db_index=True,
     )
-    
+
     class Meta:
         constraints = [
             models.CheckConstraint(check=Q(total__gte=0), name="order_total_non_negative"),
@@ -101,6 +102,11 @@ class OrderItemAddOn(TimeStampedModel):
     unit_price = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
     quantity = models.PositiveIntegerField(default=1)
 
+    # English comment: Fiscal snapshot fields for stable printing/invoicing.
+    fiscal_sku = models.CharField(max_length=64, blank=True, default="")
+    fiscal_name = models.CharField(max_length=200, blank=True, default="")
+    fiscal_barcode = models.CharField(max_length=32, blank=True, default="")
+
     class Meta:
         constraints = [
             models.CheckConstraint(check=Q(unit_price__gte=0), name="order_addon_price_non_negative"),
@@ -116,6 +122,7 @@ class OrderItemRemovedIngredient(TimeStampedModel):
         constraints = [
             models.UniqueConstraint(fields=["item", "ingredient_name"], name="uniq_order_item_removed_ingredient_name"),
         ]
+
 
 class OrderItemComboSelection(TimeStampedModel):
     """

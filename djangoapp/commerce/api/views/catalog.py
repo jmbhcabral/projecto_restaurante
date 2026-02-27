@@ -1,4 +1,4 @@
-# djangoapp/commerce/api/views/catalog.py
+# ./djangoapp/commerce/api/views/catalog.py
 from __future__ import annotations
 
 from django.db.models import Q, QuerySet
@@ -37,7 +37,13 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         return ProductListSerializer
 
     def get_queryset(self) -> QuerySet[Product]:
-        qs = Product.objects.select_related("category").order_by("name")
+        qs = (
+            Product.objects
+            .select_related("category")
+            # English comment: Needed to show the product composition (default ingredients) on detail endpoint.
+            .prefetch_related("default_ingredients__ingredient")
+            .order_by("name")
+        )
         params = self.request.GET
 
         # English comments: default to only sellable + active products

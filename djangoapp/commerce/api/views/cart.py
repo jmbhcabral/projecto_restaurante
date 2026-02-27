@@ -1,4 +1,4 @@
-# djangoapp/commerce/api/views/cart.py
+# ./djangoapp/commerce/api/views/cart.py
 from __future__ import annotations
 
 from typing import Any, Mapping, cast
@@ -37,9 +37,6 @@ from djangoapp.commerce.services.pricing_resolver import resolve_product_price
 
 
 def _ensure_session_key(request) -> str:
-    """
-    Guarantee that request.session has a session_key (critical for anonymous carts).
-    """
     session_key = request.session.session_key or ""
     if not session_key:
         request.session.save()
@@ -48,10 +45,6 @@ def _ensure_session_key(request) -> str:
 
 
 def get_or_create_active_cart(request) -> Cart:
-    """
-    Fallback for older flows.
-    POS should preferably call POST /cart/start to set context (tier/mode/fulfillment).
-    """
     user = request.user if request.user.is_authenticated else None
     session_key = _ensure_session_key(request)
 
@@ -70,15 +63,6 @@ class CartViewSet(viewsets.ViewSet):
     @action(detail=False, methods=["post"], url_path="start")
     @transaction.atomic
     def start(self, request):
-        """
-        POST /api/commerce/cart/start/
-
-        POS onboarding:
-        - close previous active cart (same owner)
-        - create new cart with context:
-          pricing_tier + service_mode (counter/table) + fulfillment (eat_in/takeaway)
-        - if counter: allocate daily sequential counter_number
-        """
         inp = CartStartInputSerializer(data=request.data)
         inp.is_valid(raise_exception=True)
         data = cast(Mapping[str, Any], inp.validated_data)
@@ -86,7 +70,6 @@ class CartViewSet(viewsets.ViewSet):
         user = request.user if request.user.is_authenticated else None
         session_key = _ensure_session_key(request)
 
-        # Close previous active cart (POS-friendly)
         Cart.objects.filter(
             is_active=True,
             user=user,
@@ -119,33 +102,20 @@ class CartViewSet(viewsets.ViewSet):
             party_size=party_size if service_mode == Cart.ServiceMode.TABLE else None,
         )
 
-        # Keep permissions behavior consistent
         self.check_object_permissions(request, cart)
 
         cart = load_cart(cart.pk)
         return Response(CartSerializer(cart).data, status=status.HTTP_201_CREATED)
 
-    # ✅ Prefer this over retrieve()
     @action(detail=False, methods=["get"], url_path="me")
     def me(self, request):
-        """
-        GET /api/commerce/cart/me/
-        Returns the active cart for the current owner (user or session).
-        """
         cart = get_or_create_active_cart(request)
         self.check_object_permissions(request, cart)
 
         cart = load_cart(cart.pk)
         return Response(CartSerializer(cart).data, status=status.HTTP_200_OK)
 
-    # (Optional) Keep retrieve only if you really need it.
-    # Otherwise remove it to avoid confusion with /cart/{pk}/.
     def retrieve(self, request, pk=None):
-        """
-        GET /api/commerce/cart/{pk}/
-        NOTE: This implementation ignores pk and returns the active cart.
-        Recommended: remove this method and use GET /cart/me/ instead.
-        """
         cart = get_or_create_active_cart(request)
         self.check_object_permissions(request, cart)
 
@@ -166,7 +136,6 @@ class CartViewSet(viewsets.ViewSet):
         qty = int(data["quantity"])
         note = str(data.get("note", ""))
 
-        # serializer already validated existence + sellable; ok to fetch
         product = Product.objects.get(pk=product_id)
 
         try:
@@ -235,7 +204,7 @@ class CartViewSet(viewsets.ViewSet):
         inp.is_valid(raise_exception=True)
         data = cast(Mapping[str, Any], inp.validated_data)
 
-        option = AddOnOption.objects.select_related("group", "group__product").get(pk=int(data["option_id"]))
+        option = AddOnOption.objects.select_related("group", "group__product", "fiscal_product").get(pk=int(data["option_id"]))
 
         if option.group.product_id != item.product_id:
             return Response({"detail": "Extra não pertence a este produto."}, status=status.HTTP_400_BAD_REQUEST)
@@ -308,14 +277,6 @@ class CartViewSet(viewsets.ViewSet):
     @action(detail=False, methods=["patch"], url_path="context")
     @transaction.atomic
     def update_context(self, request):
-        """
-        PATCH /api/commerce/cart/context/
-
-        Allows:
-        - change fulfillment anytime (eat_in/takeaway)
-        - change tier anytime; if cart has items => auto reprice base snapshots
-        - change service_mode only if no items (or force with reprice_items=true)
-        """
         cart = get_or_create_active_cart(request)
         self.check_object_permissions(request, cart)
 
@@ -332,11 +293,9 @@ class CartViewSet(viewsets.ViewSet):
         tier_changed = new_tier != cart.pricing_tier
         service_mode_changed = new_service_mode != cart.service_mode
 
-        # If tier changed and there are items => always reprice
         if has_items and tier_changed:
             reprice_items = True
 
-        # Block changing service_mode with items unless explicitly forced
         if has_items and service_mode_changed and not reprice_items:
             raise ValidationError(
                 {
@@ -389,3 +348,97 @@ class CartViewSet(viewsets.ViewSet):
 
         cart = load_cart(cart.pk)
         return Response(CartSerializer(cart).data, status=status.HTTP_200_OK)
+
+    # ✅ NEW: payload ready for frontend ESC/POS printing / fiscal entry
+    @action(detail=False, methods=["get"], url_path="print-payload")
+    def print_payload(self, request):
+        cart = get_or_create_active_cart(request)
+        self.check_object_permissions(request, cart)
+        cart = load_cart(cart.pk)
+
+        warnings: list[dict[str, Any]] = []
+        lines: list[dict[str, Any]] = []
+
+        for item in cart.items.all():
+            p = item.product
+            if not p.barcode:
+                warnings.append({"code": "MISSING_PRODUCT_BARCODE", "sku": p.sku, "name": p.name, "cart_item_id": item.id})
+
+            removed = [ri.ingredient.name for ri in item.removed_ingredients.all()]
+
+            addons_payload: list[dict[str, Any]] = []
+            for a in item.addons.all():
+                fp = getattr(a.option, "fiscal_product", None)
+                if not fp:
+                    warnings.append({
+                        "code": "MISSING_ADDON_FISCAL_PRODUCT",
+                        "ingredient": a.option.ingredient.name,
+                        "cart_item_id": item.id,
+                        "addon_id": a.id,
+                    })
+                elif not fp.barcode:
+                    warnings.append({
+                        "code": "MISSING_ADDON_BARCODE",
+                        "sku": fp.sku,
+                        "name": fp.name,
+                        "cart_item_id": item.id,
+                        "addon_id": a.id,
+                    })
+
+                addons_payload.append({
+                    "ingredient_name": a.option.ingredient.name,
+                    "label": fp.name if fp else a.option.ingredient.name,
+                    "sku": fp.sku if fp else "",
+                    "barcode": fp.barcode if fp else "",
+                    "qty": int(a.quantity),
+                    "unit_price": str(a.option.price),
+                })
+
+            lines.append({
+                "cart_item_id": item.id,
+                "label": p.name,
+                "sku": p.sku,
+                "barcode": p.barcode or "",
+                "qty": int(item.quantity),
+                "unit_price": str(item.unit_price),
+                "removed_ingredients": removed,
+                "addons": addons_payload,
+            })
+
+        # Flat fiscal lines: 1 main line + extras lines
+        fiscal_lines: list[dict[str, Any]] = []
+        for line in lines:
+            fiscal_lines.append({
+                "kind": "product",
+                "label": line["label"],
+                "sku": line["sku"],
+                "barcode": line["barcode"],
+                "qty": line["qty"],
+                "unit_price": line["unit_price"],
+            })
+            for a in line["addons"]:
+                fiscal_lines.append({
+                    "kind": "addon",
+                    "label": a["label"],
+                    "sku": a["sku"],
+                    "barcode": a["barcode"],
+                    "qty": a["qty"],
+                    "unit_price": a["unit_price"],
+                })
+
+        return Response({
+            "ok": True,
+            "barcode_format": "CODE128",
+            "cart": {
+                "id": cart.id,
+                "created_at": cart.created_at.isoformat(),
+                "pricing_tier": cart.pricing_tier,
+                "service_mode": cart.service_mode,
+                "fulfillment": cart.fulfillment,
+                "counter_number": cart.counter_number,
+                "table_number": cart.table_number,
+            },
+            "lines": lines,
+            "fiscal_lines": fiscal_lines,
+            "warnings": warnings,
+        }, status=status.HTTP_200_OK)
