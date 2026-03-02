@@ -14,6 +14,9 @@ from djangoapp.commerce.models import (
     Ingredient,
     IngredientComponent,
     IngredientPrice,
+    MenuCategoryVisibility,
+    MenuProductVisibility,
+    MenuProfile,
     Order,
     OrderItem,
     OrderItemAddOn,
@@ -91,6 +94,27 @@ class IngredientPriceAdmin(admin.ModelAdmin):
     ordering = ("ingredient", "-valid_from")
     autocomplete_fields = ("ingredient",)
 
+
+@admin.register(MenuProfile)
+class MenuProfileAdmin(admin.ModelAdmin):
+    list_display = ("name", "slug", "is_active")
+    search_fields = ("name", "slug")
+    list_filter = ("is_active",)
+
+
+@admin.register(MenuCategoryVisibility)
+class MenuCategoryVisibilityAdmin(admin.ModelAdmin):
+    list_display = ("profile", "category", "is_visible", "sort_order")
+    search_fields = ("profile__name", "category__name")
+    list_filter = ("profile", "category", "is_visible")
+    autocomplete_fields = ("profile", "category")
+
+@admin.register(MenuProductVisibility)
+class MenuProductVisibilityAdmin(admin.ModelAdmin):
+    list_display = ("profile", "category", "product", "is_visible", "sort_order")
+    search_fields = ("profile__name", "category__name", "product__name")
+    list_filter = ("profile", "category", "product", "is_visible")
+    autocomplete_fields = ("profile", "category", "product")
 
 # Carts / Orders (optional in admin; keep read-only in real ops)
 admin.site.register(Cart)
