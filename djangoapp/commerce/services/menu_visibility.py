@@ -140,6 +140,7 @@ def get_menu_for_profile(profile: MenuProfile) -> list[dict[str, Any]]:
                     "product_type": p.product_type,
                     # ✅ Menu image
                     "primary_image_url": _primary_image_url(p),
+                    "base_price": p.base_price,
                 }
             )
 

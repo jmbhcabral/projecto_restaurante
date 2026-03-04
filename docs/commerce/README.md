@@ -55,6 +55,15 @@ Campos:
 Boas práticas:
 - Slugs estáveis e simples (sem acentos).
 
+**Hierarquia (subcategorias)**
+- A tabela `Category` suporta subcategorias via o campo `parent` (self FK).
+- Exemplo:
+  - `Hambúrgueres` (parent = null)
+  - `Criança` (parent = Hambúrgueres)
+  - `Soberbos` (parent = Hambúrgueres)
+  - `Momentos` (parent = Hambúrgueres)
+- Os produtos apontam sempre para uma `Category` (normalmente a subcategoria) através de `Product.category`.
+
 ---
 
 ### 3.2 Criar Produtos (SINGLE e COMBO)
@@ -133,6 +142,17 @@ Endpoint admin:
 Campos:
 - `name`
 - `is_active`
+
+**Ingredientes compostos (receitas / BOM)**
+- Um ingrediente pode ser composto por outros ingredientes (ex: `Molho da Casa`).
+- Isto é suportado pelo modelo `IngredientComponent`:
+  - `parent` = ingrediente composto
+  - `component` = ingrediente base
+  - `quantity` + `unit` (`g`, `ml`, `unit`)
+- Regras:
+  - não é permitido o ingrediente conter-se a si próprio
+  - não são permitidos ciclos (A contém B e B contém A)
+- No Django Admin, a receita é gerida no detalhe do `Ingredient` via inline de `IngredientComponent`.
 
 ---
 
