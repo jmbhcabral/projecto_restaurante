@@ -1,5 +1,3 @@
-
-
 # ./djangoapp/commerce/management/commands/seed_commerce.py
 from __future__ import annotations
 
@@ -355,6 +353,14 @@ class Command(BaseCommand):
             ProductSeed("KIDS-SIDE-BATATA-FRITA-GRANDE", "Batata frita grande", "acompanhamentos", "single", kids_price="2.70"),
             ProductSeed("KIDS-SIDE-SALADA", "Salada alface, tomate e cebola", "acompanhamentos", "single", kids_price="3.00"),
 
+            ProductSeed(
+                "KIDS-ENTRADA-BATATA-CHEDDAR-BACON",
+                "Batata com Cheddar e Bacon (Kids)",
+                "entradas",
+                "single",
+                kids_price="5.00",
+            ),
+
             ProductSeed("KIDS-EXTRA-INGREDIENTE", "Ingrediente extra", "extras", "single", "Alface, tomate, milho, cenoura, queijo, cebola e cebola frita", kids_price="0.80"),
             ProductSeed("KIDS-EXTRA-OVO-ESTRELADO", "Ovo estrelado", "extras", "single", kids_price="1.20"),
             ProductSeed("KIDS-EXTRA-BACON", "Bacon", "extras", "single", kids_price="1.20"),
@@ -429,7 +435,6 @@ class Command(BaseCommand):
         # ----------------------------
         # 4.1) Menu differentiation (default vs student)
         # ----------------------------
-        # English comment:
         # - default profile: no explicit rules (everything visible by default)
         # - student profile: represents the "kids" menu from your tables
         #   - only hamburgers + vegetarian burgers are visible
@@ -440,12 +445,6 @@ class Command(BaseCommand):
         if student_profile:
             # Hide all non-burger root categories for student
             hide_root_slugs = [
-                "acompanhamentos",
-                "extras",
-                "bebidas",
-                "entradas",
-                "sobremesas",
-                "snacks",
                 "vinhos",
                 "sangrias",
                 "sidras",
@@ -462,14 +461,20 @@ class Command(BaseCommand):
                 )
 
             # Ensure hamburgers root + its subcategories are visible and ordered
-            burger_category_order = [
-                ("hamburgueres", 0),
-                ("hamburgueres-crianca", 10),
-                ("hamburgueres-soberbos", 20),
-                ("hamburgueres-momentos", 30),
-                ("hamburgueres-vegetarianos", 40),
+            visible_category_order = [
+                ("entradas", 0),
+                ("hamburgueres", 10),
+                ("hamburgueres-crianca", 20),
+                ("hamburgueres-soberbos", 30),
+                ("hamburgueres-momentos", 40),
+                ("hamburgueres-vegetarianos", 50),
+                ("acompanhamentos", 60),
+                ("extras", 70),
+                ("bebidas", 80),
+                ("sobremesas", 90),
+                ("snacks", 95),
             ]
-            for slug, order in burger_category_order:
+            for slug, order in visible_category_order:
                 c = cat_by_slug.get(slug)
                 if not c:
                     continue
@@ -480,7 +485,7 @@ class Command(BaseCommand):
                 )
 
             # Product visibility rules for student: hide all adult products
-            # English comment: By default products are visible; we must explicitly hide adult SKUs.
+            # By default products are visible; we must explicitly hide adult SKUs.
             for p in adult_products:
                 prod = prod_by_sku.get(p.sku)
                 if not prod:
@@ -493,7 +498,7 @@ class Command(BaseCommand):
                 )
 
             # Product ordering for student: show kids sandwiches first, then kids menus.
-            # English comment: We set explicit sort_order so the UI can render in a stable order.
+            # We set explicit sort_order so the UI can render in a stable order.
             kid_sort = 0
             for p in kids_products:
                 prod = prod_by_sku.get(p.sku)
@@ -512,11 +517,39 @@ class Command(BaseCommand):
                 )
 
                 kid_sort += 1
+        default_profile = MenuProfile.objects.filter(slug="default").first()
+        if default_profile:
+            # English comment: Default profile must show only adult products.
+            # English comment: Explicitly hide all kids SKUs to avoid "default visible" leakage.
+            for p in kids_products:
+                prod = prod_by_sku.get(p.sku)
+                if not prod:
+                    continue
+                MenuProductVisibility.objects.update_or_create(
+                    profile=default_profile,
+                    category=prod.category,
+                    product=prod,
+                    defaults={"is_visible": False, "sort_order": 9999},
+                )
+
+            # English comment: Optional stable ordering for adult products (keeps UI predictable).
+            sort = 0
+            for p in adult_products:
+                prod = prod_by_sku.get(p.sku)
+                if not prod:
+                    continue
+                MenuProductVisibility.objects.update_or_create(
+                    profile=default_profile,
+                    category=prod.category,
+                    product=prod,
+                    defaults={"is_visible": True, "sort_order": sort},
+                )
+                sort += 1
 
         # ----------------------------
         # 5) Ingredients (for burger composition)
         # ----------------------------
-        # English comment: Create a minimal ingredient set used in burger composition.
+        # Create a minimal ingredient set used in burger composition.
         ingredient_names = {
             "Pão",
             "Pão grande",
@@ -574,7 +607,7 @@ class Command(BaseCommand):
         # ----------------------------
         # 6) Burger default ingredients (composition shown in frontend)
         # ----------------------------
-        # English comment: We keep this minimal and consistent with your text descriptions.
+        # We keep this minimal and consistent with your text descriptions.
         burger_compositions: list[BurgerComposition] = [
             BurgerComposition("ADULT-BURGER-CHEESE", ["Pão", "Carne", "Cheddar", "Maionese", "Ketchup"]),
             BurgerComposition("ADULT-BURGER-DOUBLE-CHEESE", ["Pão", "Carne", "Carne", "Cheddar", "Cheddar", "Maionese", "Ketchup"]),
@@ -628,7 +661,7 @@ class Command(BaseCommand):
         # ----------------------------
         # 7) Kids combos configuration (menu items)
         # ----------------------------
-        # English comment: Minimal options: fries + drink.
+        # Minimal options: fries + drink.
         # We reuse existing products created above.
         def ensure_kids_menu_config(menu_sku: str) -> None:
             menu = prod_by_sku[menu_sku]

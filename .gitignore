@@ -113,6 +113,10 @@ ENV/
 env.bak/
 venv.bak/
 
+# Google Cloud
+secrets/
+secrets/gcp-sa.json
+
 # mkdocs documentation
 /site
 

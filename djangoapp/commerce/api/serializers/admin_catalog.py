@@ -26,6 +26,8 @@ class AdminCategorySerializer(serializers.ModelSerializer):
 
 
 class AdminProductSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source="category.name", read_only=True)
+
     class Meta:
         model = Product
         fields = (
@@ -34,11 +36,12 @@ class AdminProductSerializer(serializers.ModelSerializer):
             "name",
             "description",
             "category",
+            "category_name",  # NEW
             "base_price",
             "status",
             "is_sellable",
             "product_type",
-            "barcode",  # ✅ new
+            "barcode",
             "created_at",
             "updated_at",
         )
@@ -114,7 +117,7 @@ class AdminAddOnOptionSerializer(serializers.ModelSerializer):
             "ingredient",
             "price",
             "is_active",
-            "fiscal_product",  # ✅ new
+            "fiscal_product",
             "created_at",
             "updated_at",
         )
@@ -127,13 +130,20 @@ class AdminAddOnOptionSerializer(serializers.ModelSerializer):
 
 
 class AdminProductImageSerializer(serializers.ModelSerializer):
+    url = serializers.SerializerMethodField()
+
     class Meta:
         model = ProductImage
-        fields = ("id", "gcs_path", "public_url", "is_primary", "order", "created_at")
-        read_only_fields = ("id", "gcs_path", "public_url", "created_at")
+        fields = ("id", "gcs_path", "public_url", "url", "is_primary", "order", "created_at")
+        read_only_fields = ("id", "gcs_path", "public_url", "url", "created_at")
+
+    def get_url(self, obj: ProductImage):
+        # English comment: Use derived URL (CDN/GCS base) when available.
+        return obj.url
 
 
 class AdminProductWithImagesSerializer(serializers.ModelSerializer):
+    category_name = serializers.CharField(source="category.name", read_only=True)  # NEW
     images = AdminProductImageSerializer(many=True, read_only=True)
     primary_image_url = serializers.SerializerMethodField()
 
@@ -145,11 +155,12 @@ class AdminProductWithImagesSerializer(serializers.ModelSerializer):
             "name",
             "description",
             "category",
+            "category_name",  # NEW
             "base_price",
             "status",
             "is_sellable",
             "product_type",
-            "barcode",  # ✅ new
+            "barcode",
             "images",
             "primary_image_url",
             "created_at",
@@ -159,4 +170,4 @@ class AdminProductWithImagesSerializer(serializers.ModelSerializer):
 
     def get_primary_image_url(self, obj: Product):
         img = obj.images.filter(is_primary=True).first()
-        return img.public_url if img else None
+        return img.url if img else None

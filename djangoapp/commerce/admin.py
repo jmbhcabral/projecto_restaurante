@@ -24,6 +24,10 @@ from djangoapp.commerce.models import (
     Product,
     ProductDefaultIngredient,
 )
+from djangoapp.commerce.models.cart import CartItemComboSelection
+from djangoapp.commerce.models.combos import ComboChoiceGroup, ComboChoiceOption
+from djangoapp.commerce.models.order import OrderItemComboSelection
+from djangoapp.commerce.models.product_image import ProductImage
 
 
 @admin.register(Category)
@@ -115,6 +119,43 @@ class MenuProductVisibilityAdmin(admin.ModelAdmin):
     search_fields = ("profile__name", "category__name", "product__name")
     list_filter = ("profile", "category", "product", "is_visible")
     autocomplete_fields = ("profile", "category", "product")
+
+
+@admin.register(ComboChoiceGroup)
+class ComboChoiceGroupAdmin(admin.ModelAdmin):
+    list_display = ("name", "combo", "min_select", "max_select")
+    search_fields = ("name", "combo__sku", "combo__name")
+    autocomplete_fields = ("combo",)
+
+
+@admin.register(ComboChoiceOption)
+class ComboChoiceOptionAdmin(admin.ModelAdmin):
+    list_display = ("group", "product", "price_delta", "is_active")
+    search_fields = ("group__name", "product__sku", "product__name")
+    list_filter = ("group", "product", "is_active")
+    autocomplete_fields = ("group", "product")
+
+@admin.register(CartItemComboSelection)
+class CartItemComboSelectionAdmin(admin.ModelAdmin):
+    list_display = ("item", "group", "option", "quantity")
+    search_fields = ("item__id", "group__name", "option__product__sku", "option__product__name")
+    list_filter = ("group", "option")
+    autocomplete_fields = ("group", "option")
+
+
+@admin.register(OrderItemComboSelection)
+class OrderItemComboSelectionAdmin(admin.ModelAdmin):
+    list_display = ("item", "group_name", "product_sku", "product_name", "quantity")
+    search_fields = ("item__id", "group_name", "product_sku", "product_name")
+    list_filter = ("group_name",)
+
+
+@admin.register(ProductImage)
+class ProductImageAdmin(admin.ModelAdmin):
+    list_display = ("product", "gcs_path", "public_url", "is_primary", "order")
+    search_fields = ("product__sku", "product__name", "gcs_path", "public_url")
+    list_filter = ("product", "is_primary", "order")
+    autocomplete_fields = ("product",)
 
 # Carts / Orders (optional in admin; keep read-only in real ops)
 admin.site.register(Cart)

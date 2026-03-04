@@ -1,7 +1,10 @@
 # ./djangoapp/commerce/services/menu_visibility.py
 from __future__ import annotations
 
+import re
 from typing import Any
+
+from django.db.models import Prefetch
 
 from djangoapp.commerce.models.catalog import Category, Product
 from djangoapp.commerce.models.menu import (
@@ -9,9 +12,26 @@ from djangoapp.commerce.models.menu import (
     MenuProductVisibility,
     MenuProfile,
 )
+from djangoapp.commerce.models.product_image import ProductImage
 
 DEFAULT_PROFILE_SLUG = "default"
 STUDENT_PROFILE_SLUG = "student"
+
+# English comment: Strip trailing "(...)" to get the "base" display name.
+_TRAILING_PARENS_RE = re.compile(r"\s*\([^)]*\)\s*$")
+
+
+def _base_product_name(name: str) -> str:
+    # English comment: Example: "Cheese (Sandwich)" -> "Cheese"
+    return _TRAILING_PARENS_RE.sub("", (name or "").strip()).strip()
+
+
+def _primary_image_url(p: Product) -> str | None:
+    """
+    English comment: Assumes `images` is prefetched to avoid N+1 queries.
+    """
+    img = next((i for i in p.images.all() if i.is_primary), None)
+    return img.url if img else None
 
 
 def get_menu_for_profile(profile: MenuProfile) -> list[dict[str, Any]]:
@@ -31,6 +51,10 @@ def get_menu_for_profile(profile: MenuProfile) -> list[dict[str, Any]]:
     Ordering:
     - CategoryVisibility.sort_order (default 0), then name
     - ProductVisibility.sort_order (default 0), then name
+
+    NOTE:
+    - Products are grouped by "base name" so variants like:
+      "Cheese (Sandwich)" and "Cheese (Menu kids)" appear together.
     """
     category_rules = list(MenuCategoryVisibility.objects.filter(profile=profile))
     product_rules = list(MenuProductVisibility.objects.filter(profile=profile))
@@ -39,8 +63,20 @@ def get_menu_for_profile(profile: MenuProfile) -> list[dict[str, Any]]:
     prod_rule_map = {(r.category_id, r.product_id): r for r in product_rules}
 
     categories = list(Category.objects.select_related("parent").all())
+
+    # English comment: Prefetch only the fields we need for menu image rendering.
+    images_qs = ProductImage.objects.only(
+        "id",
+        "product_id",
+        "gcs_path",
+        "public_url",
+        "is_primary",
+        "order",
+    ).order_by("order", "created_at")
+
     products = list(
         Product.objects.select_related("category")
+        .prefetch_related(Prefetch("images", queryset=images_qs))
         .filter(status=Product.Status.ACTIVE, is_sellable=True, category__isnull=False)
     )
 
@@ -66,24 +102,56 @@ def get_menu_for_profile(profile: MenuProfile) -> list[dict[str, Any]]:
 
     def build_products_payload(cat: Category) -> list[dict[str, Any]]:
         plist = products_by_cat.get(cat.id, [])
-        visible: list[tuple[int, Product]] = []
 
+        # 1) collect visible variants with their sort order
+        visible_variants: list[tuple[int, Product]] = []
         for p in plist:
             pr = prod_rule_map.get((cat.id, p.id))
             if pr and not pr.is_visible:
                 continue
-            visible.append((pr.sort_order if pr else 0, p))
+            visible_variants.append((pr.sort_order if pr else 0, p))
 
-        visible.sort(key=lambda t: (t[0], t[1].name.lower()))
-        return [
-            {
-                "id": p.id,
-                "sku": p.sku,
-                "name": p.name,
-                "description": p.description,
-            }
-            for (_, p) in visible
-        ]
+        # 2) group by base name
+        grouped: dict[str, dict[str, Any]] = {}
+        for sort_order, p in visible_variants:
+            base = _base_product_name(p.name)
+            key = base.lower()
+
+            g = grouped.get(key)
+            if not g:
+                grouped[key] = {
+                    "_group_sort": sort_order,  # English comment: base ordering uses best (min) sort order among variants
+                    "id": None,                 # optional: can be removed if you don't need group id
+                    "name": base,               # group display name
+                    "variants": [],
+                }
+                g = grouped[key]
+            else:
+                # English comment: Keep min sort_order to order the group.
+                if sort_order < g["_group_sort"]:
+                    g["_group_sort"] = sort_order
+
+            g["variants"].append(
+                {
+                    "id": p.id,
+                    "sku": p.sku,
+                    "name": p.name,  # keep original variant name
+                    "description": p.description,
+                    "product_type": p.product_type,
+                    # ✅ Menu image
+                    "primary_image_url": _primary_image_url(p),
+                }
+            )
+
+        # 3) sort variants inside each group, then sort groups
+        groups_list = list(grouped.values())
+        for g in groups_list:
+            g["variants"].sort(key=lambda v: v["name"].lower())
+
+        groups_list.sort(key=lambda g: (g["_group_sort"], g["name"].lower()))
+
+        # 4) remove internal field
+        return [{"name": g["name"], "variants": g["variants"]} for g in groups_list]
 
     payload: list[dict[str, Any]] = []
 
@@ -94,10 +162,8 @@ def get_menu_for_profile(profile: MenuProfile) -> list[dict[str, Any]]:
         if not is_cat_visible(parent.id):
             continue
 
-        # products directly in parent
         parent_products = build_products_payload(parent)
 
-        # children
         subcats_raw = sorted(children_by_parent.get(parent.id, []), key=cat_sort_key)
         subcats: list[dict[str, Any]] = []
         for child in subcats_raw:

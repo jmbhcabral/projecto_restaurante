@@ -37,8 +37,8 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         qs = (
             Product.objects
             .select_related("category")
-            # English comment: Needed to show the product composition (default ingredients) on detail endpoint.
-            .prefetch_related("default_ingredients__ingredient")
+            # English comment: Needed to show product composition + images without N+1.
+            .prefetch_related("default_ingredients__ingredient", "images")
             .order_by("name")
         )
         params = self.request.GET
