@@ -435,9 +435,8 @@ class Command(BaseCommand):
         # ----------------------------
         # 4.1) Menu differentiation (default vs student)
         # ----------------------------
-        # - default profile: no explicit rules (everything visible by default)
-        # - student profile: represents the "kids" menu from your tables
-        #   - only hamburgers + vegetarian burgers are visible
+        # - default profile: adult products only, explicit category ordering
+        # - student profile: kids menu — hamburgueres + outras categorias visíveis
         #   - adult products are hidden
         #   - kids products are visible and ordered
 
@@ -519,6 +518,33 @@ class Command(BaseCommand):
                 kid_sort += 1
         default_profile = MenuProfile.objects.filter(slug="default").first()
         if default_profile:
+            # Ordenação explícita das categorias para o perfil adulto
+            default_category_order = [
+                ("entradas", 0),
+                ("hamburgueres", 10),
+                ("hamburgueres-crianca", 20),
+                ("hamburgueres-soberbos", 30),
+                ("hamburgueres-momentos", 40),
+                ("hamburgueres-vegetarianos", 50),
+                ("extras", 60),
+                ("acompanhamentos", 70),
+                ("sobremesas", 80),
+                ("bebidas", 90),
+                ("sangrias", 100),
+                ("vinhos", 110),
+                ("sidras", 120),
+                ("substituicoes", 130),
+            ]
+            for slug, order in default_category_order:
+                c = cat_by_slug.get(slug)
+                if not c:
+                    continue
+                MenuCategoryVisibility.objects.update_or_create(
+                    profile=default_profile,
+                    category=c,
+                    defaults={"is_visible": True, "sort_order": order},
+                )
+
             # English comment: Default profile must show only adult products.
             # English comment: Explicitly hide all kids SKUs to avoid "default visible" leakage.
             for p in kids_products:
