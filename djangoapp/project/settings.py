@@ -43,6 +43,10 @@ ALLOWED_HOSTS = [
     if h.strip()
 ]
 
+# Next.js ISR revalidation
+REVALIDATE_SECRET = os.getenv('REVALIDATE_SECRET', '')
+NEXTJS_BASE_URL = os.getenv('NEXTJS_BASE_URL', '')
+
 
 # Application definition
 

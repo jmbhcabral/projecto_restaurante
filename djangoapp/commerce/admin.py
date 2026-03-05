@@ -1,7 +1,7 @@
 # ./djangoapp/commerce/admin.py
 from __future__ import annotations
 
-from django.contrib import admin
+from django.contrib import admin, messages
 
 from djangoapp.commerce.models import (
     AddOnGroup,
@@ -28,6 +28,7 @@ from djangoapp.commerce.models.cart import CartItemComboSelection
 from djangoapp.commerce.models.combos import ComboChoiceGroup, ComboChoiceOption
 from djangoapp.commerce.models.order import OrderItemComboSelection
 from djangoapp.commerce.models.product_image import ProductImage
+from djangoapp.utils.revalidate import revalidate_public_menu
 
 
 @admin.register(Category)
@@ -99,11 +100,23 @@ class IngredientPriceAdmin(admin.ModelAdmin):
     autocomplete_fields = ("ingredient",)
 
 
+def publicar_menu(modeladmin, request, queryset):
+    revalidate_public_menu()
+    modeladmin.message_user(
+        request,
+        "Menu público publicado — cache Next.js invalidado com sucesso.",
+        messages.SUCCESS,
+    )
+
+publicar_menu.short_description = "📢 Publicar menu público (invalidar cache Next.js)"
+
+
 @admin.register(MenuProfile)
 class MenuProfileAdmin(admin.ModelAdmin):
     list_display = ("name", "slug", "is_active")
     search_fields = ("name", "slug")
     list_filter = ("is_active",)
+    actions = [publicar_menu]
 
 
 @admin.register(MenuCategoryVisibility)
