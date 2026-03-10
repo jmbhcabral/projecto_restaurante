@@ -1,4 +1,5 @@
 # djangoapp/perfil/services/onboarding_optional.py
+# TODO: delete this file content
 from __future__ import annotations
 
 from djangoapp.perfil.models import Perfil

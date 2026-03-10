@@ -6,7 +6,7 @@ from django.db.models import Q
 from django.utils import timezone
 
 from djangoapp.fidelidade.ledger import get_expiry_date, get_ledger_balance
-from djangoapp.fidelidade.models import MovimentoPontos
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 from djangoapp.perfil.models import Perfil
 
 DIAS_INATIVIDADE_EXPIRAR_PONTOS = 45

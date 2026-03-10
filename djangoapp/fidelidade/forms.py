@@ -6,13 +6,13 @@ from django import forms
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 
-from djangoapp.fidelidade.models import (
+from djangoapp.fidelidade.models.legacy_models import (
     ComprasFidelidade,
     Fidelidade,
     OfertasFidelidade,
-    Products,
     ProdutoFidelidadeIndividual,
 )
+from djangoapp.restau.models import Products
 
 
 class FidelidadeForm(forms.ModelForm):

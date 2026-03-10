@@ -1,6 +1,7 @@
 # djangoapp/commerce/models/cart.py
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import TYPE_CHECKING
 
 from django.conf import settings
@@ -12,27 +13,78 @@ from djangoapp.commerce.models.combos import ComboChoiceGroup, ComboChoiceOption
 from djangoapp.commerce.models.pricing import AddOnOption
 
 if TYPE_CHECKING:
-    from django.db.models.manager import Manager
+    pass
+
+
+class CounterSequence(TimeStampedModel):
+    """
+    Sequência diária para números de balcão (tipo senha/ticket).
+    - 1..N por dia
+    """
+    day = models.DateField(unique=True, db_index=True)
+    last_number = models.PositiveIntegerField(default=0)
+
+    def __str__(self) -> str:
+        return f"{self.day} last={self.last_number}"
 
 
 class Cart(TimeStampedModel):
-    """
-    In enterprise setups, carts can be:
-    - user-based (authenticated)
-    - session-based (anonymous)
-    Here we support both.
-    """
+    class PricingTier(models.TextChoices):
+        ADULT = "adult", "Adult"
+        KIDS = "kids", "Kids"
+
+    class ServiceMode(models.TextChoices):
+        COUNTER = "counter", "Counter"
+        TABLE = "table", "Table"
+
+    class Fulfillment(models.TextChoices):
+        EAT_IN = "eat_in", "Eat In"
+        TAKEAWAY = "takeaway", "Takeaway"
+        # FUTURO: DELIVERY = "delivery", "Delivery"
+
     user = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL)
     session_key = models.CharField(max_length=120, blank=True, default="")
     is_active = models.BooleanField(default=True)
-    
-    if TYPE_CHECKING:
-        items: Manager["CartItem"]
+
+    pricing_tier = models.CharField(
+        max_length=16,
+        choices=PricingTier.choices,
+        default=PricingTier.ADULT,
+        db_index=True,
+    )
+
+    service_mode = models.CharField(
+        max_length=16,
+        choices=ServiceMode.choices,
+        default=ServiceMode.COUNTER,
+        db_index=True,
+    )
+
+    fulfillment = models.CharField(
+        max_length=16,
+        choices=Fulfillment.choices,
+        default=Fulfillment.EAT_IN,
+        db_index=True,
+    )
+
+    # Balcão: número sequencial (ex: 27)
+    counter_number = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+
+    # Mesas
+    table_number = models.PositiveIntegerField(null=True, blank=True, db_index=True)
+    party_size = models.PositiveIntegerField(null=True, blank=True)
 
     class Meta:
         indexes = [
             models.Index(fields=["user", "is_active"]),
             models.Index(fields=["session_key", "is_active"]),
+            models.Index(fields=["service_mode", "is_active"]),
+            models.Index(fields=["table_number", "is_active"]),
+        ]
+        constraints = [
+            models.CheckConstraint(check=Q(counter_number__gte=1) | Q(counter_number__isnull=True), name="cart_counter_number_gte_1_or_null"),
+            models.CheckConstraint(check=Q(table_number__gte=1) | Q(table_number__isnull=True), name="cart_table_number_gte_1_or_null"),
+            models.CheckConstraint(check=Q(party_size__gte=1) | Q(party_size__isnull=True), name="cart_party_size_gte_1_or_null"),
         ]
 
     def __str__(self) -> str:
@@ -44,12 +96,17 @@ class CartItem(TimeStampedModel):
     product = models.ForeignKey(Product, on_delete=models.PROTECT)
     quantity = models.PositiveIntegerField(default=1)
 
-    note = models.CharField(max_length=280, blank=True, default="")  # kitchen note
-    
-    if TYPE_CHECKING:
-        addons: Manager["CartItemAddOn"]
-        removed_ingredients: Manager["CartItemRemovedIngredient"]
-        combo_selections: Manager["CartItemComboSelection"]
+    unit_price = models.DecimalField(max_digits=10, decimal_places=2, default=Decimal("0.00"))
+
+    applied_tier = models.CharField(
+        max_length=16,
+        choices=Cart.PricingTier.choices,
+        default=Cart.PricingTier.ADULT,
+        db_index=True,
+    )
+
+    priced_at = models.DateTimeField(null=True, blank=True)
+    note = models.CharField(max_length=280, blank=True, default="")
 
     class Meta:
         constraints = [
@@ -57,7 +114,7 @@ class CartItem(TimeStampedModel):
         ]
 
     def __str__(self) -> str:
-        return f"{self.cart.id} - {self.product.sku} x{self.quantity}"
+        return f"{self.cart.id} - {self.product.sku} x{self.quantity} [{self.applied_tier}]"
 
 
 class CartItemAddOn(TimeStampedModel):

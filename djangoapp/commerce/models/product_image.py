@@ -1,4 +1,7 @@
-# djangoapp/commerce/models/product_image.py
+# ./djangoapp/commerce/models/product_image.py
+from __future__ import annotations
+
+from django.conf import settings
 from django.db import models
 from django.db.models import Q
 
@@ -30,6 +33,14 @@ class ProductImage(models.Model):
                 name="uniq_primary_image_per_product",
             )
         ]
+
+    @property
+    def url(self) -> str | None:
+        # English comment: Prefer configured public base URL (CDN or GCS) if available.
+        base = getattr(settings, "GCS_PUBLIC_BASE_URL", "") or ""
+        if base:
+            return f"{base.rstrip('/')}/{self.gcs_path}"
+        return self.public_url
 
     def __str__(self) -> str:
         return f"{self.product.pk} - {self.gcs_path}"

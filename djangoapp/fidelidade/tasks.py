@@ -7,7 +7,7 @@ from django.apps import apps
 from django.contrib.auth import get_user_model
 from django.utils import timezone
 
-from djangoapp.fidelidade.models import NotificacaoAutomatica
+from djangoapp.fidelidade.models.notificacao_automatica import NotificacaoAutomatica
 from djangoapp.fidelidade.services import expirar_saldo_utilizador
 from djangoapp.fidelidade.services_notificacoes import send_email_notification
 from djangoapp.fidelidade.utils_notifications import (
@@ -29,7 +29,7 @@ def expirar_pontos_inativos_task(dias_inatividade=45):
     """
     MovimentoPontos = apps.get_model("fidelidade", "MovimentoPontos")
 
-    user_ids = (
+    user_ids = list(
         MovimentoPontos.objects
         .exclude(utilizador_id=None)
         .values_list("utilizador_id", flat=True)
@@ -37,6 +37,7 @@ def expirar_pontos_inativos_task(dias_inatividade=45):
     )
 
     total_users = len(user_ids)
+    
     expirados = 0
 
     for idx, user_id in enumerate(user_ids, start=1):

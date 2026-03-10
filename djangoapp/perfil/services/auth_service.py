@@ -10,6 +10,7 @@ from django.contrib.auth import get_user_model
 from django.contrib.auth.models import AbstractBaseUser
 from django.db import IntegrityError, transaction
 
+from djangoapp.fidelidade.services.defaults import get_default_fidelidade
 from djangoapp.perfil.error_messages import get_error_message
 from djangoapp.perfil.errors import DomainError, ErrorCode
 from djangoapp.perfil.models import PendingSignup, Perfil
@@ -49,8 +50,15 @@ def _normalize_email(email: str) -> str:
 
 
 def _ensure_profile(user: AbstractBaseUser) -> Perfil:
-    # English comment: Perfil expects a concrete User instance; AbstractBaseUser is fine at runtime.
+    # Ensure profile exists and always has a loyalty type.
     perfil, _ = Perfil.objects.get_or_create(usuario=user)
+    logger.info("ensure_profile: profile created", extra={"user": user.email})
+    logger.info("ensure_profile: profile created", extra={"perfil": perfil})
+    logger.info("ensure_profile: loyalty type", extra={"perfil": perfil.tipo_fidelidade_id})
+    if perfil.tipo_fidelidade_id is None:
+        perfil.tipo_fidelidade = get_default_fidelidade()
+        perfil.save(update_fields=["tipo_fidelidade"])
+        logger.info("ensure_profile: loyalty type set", extra={"perfil": perfil})
     return perfil
 
 

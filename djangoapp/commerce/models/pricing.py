@@ -1,8 +1,9 @@
-# djangoapp/commerce/models/pricing.py
+# ./djangoapp/commerce/models/pricing.py
 from __future__ import annotations
 
 from decimal import Decimal
 
+from django.core.exceptions import ValidationError
 from django.db import models
 from django.db.models import Q
 
@@ -41,6 +42,10 @@ class AddOnOption(TimeStampedModel):
     """
     An option inside a group. Usually maps to an ingredient (e.g. extra cheese),
     but we store a price snapshot here for stability and control.
+
+    fiscal_product (optional):
+      - Allows mapping this add-on to a sellable Product with SKU/barcode in the fiscal system.
+      - Needed when the invoicing software requires barcodes for extras.
     """
     group = models.ForeignKey(AddOnGroup, on_delete=models.CASCADE, related_name="options")
     ingredient = models.ForeignKey(Ingredient, on_delete=models.PROTECT)
@@ -50,6 +55,16 @@ class AddOnOption(TimeStampedModel):
 
     is_active = models.BooleanField(default=True)
 
+    # English comment: Optional fiscal Product for barcode/SKU integration.
+    fiscal_product = models.ForeignKey(
+        Product,
+        null=True,
+        blank=True,
+        on_delete=models.PROTECT,
+        related_name="addon_options",
+        help_text="Produto fiscal (SKU/barcode) associado a este extra. Opcional.",
+    )
+
     class Meta:
         constraints = [
             models.CheckConstraint(check=Q(price__gte=0), name="addon_option_price_non_negative"),
@@ -58,6 +73,11 @@ class AddOnOption(TimeStampedModel):
                 name="uniq_addon_ingredient_per_group",
             ),
         ]
+
+    def clean(self):
+        super().clean()
+        if self.fiscal_product and self.fiscal_product.product_type == Product.ProductType.COMBO:
+            raise ValidationError("O fiscal_product de um extra não pode ser um combo.")
 
     def __str__(self) -> str:
         return f"{self.group} -> {self.ingredient.name} (+{self.price})"

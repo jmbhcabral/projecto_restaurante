@@ -1,6 +1,6 @@
 from rest_framework import serializers
 
-from djangoapp.fidelidade.models import ProdutoFidelidadeIndividual
+from djangoapp.fidelidade.models.legacy_models import ProdutoFidelidadeIndividual
 
 
 class ProdutoFidelidadeIndividualSerializer(serializers.ModelSerializer):

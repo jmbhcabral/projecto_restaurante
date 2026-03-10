@@ -9,13 +9,16 @@ from .cart import (
 from .catalog import (
     Category,
     Ingredient,
+    IngredientComponent,
     IngredientPrice,
+    IngredientUnit,
     Product,
     ProductComponent,
     ProductDefaultIngredient,
     ProductPrice,
 )
 from .combos import ComboChoiceGroup, ComboChoiceOption
+from .menu import MenuCategoryVisibility, MenuProductVisibility, MenuProfile
 from .ops import KitchenPrinter, PosDevice, TicketCounter
 from .order import (
     Order,
@@ -33,6 +36,8 @@ __all__ = [
     "ProductImage",
     "Ingredient",
     "IngredientPrice",
+    "IngredientComponent",
+    "IngredientUnit",
     "ProductDefaultIngredient",
     "ProductPrice",
     "ProductComponent",
@@ -53,4 +58,7 @@ __all__ = [
     "KitchenPrinter",
     "ComboChoiceGroup",
     "ComboChoiceOption",
+    "MenuProfile",
+    "MenuCategoryVisibility",
+    "MenuProductVisibility",
 ]

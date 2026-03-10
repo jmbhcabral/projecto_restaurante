@@ -7,7 +7,7 @@ from typing import Any, DefaultDict
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from djangoapp.fidelidade.models import (
+from djangoapp.fidelidade.models.legacy_models import (
     ComprasFidelidade,
     OfertasFidelidade,
     ProdutoFidelidadeIndividual,

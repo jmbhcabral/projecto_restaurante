@@ -3,11 +3,11 @@ from __future__ import annotations
 
 from django.utils import timezone
 
-from djangoapp.fidelidade.models import (
+from djangoapp.fidelidade.models.legacy_models import (
     ComprasFidelidade,
-    MovimentoPontos,
     OfertasFidelidade,
 )
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 
 
 def registar_compra(compra: ComprasFidelidade) -> None:

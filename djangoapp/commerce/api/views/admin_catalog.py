@@ -1,9 +1,11 @@
-# djangoapp/commerce/api/views/admin_catalog.py
+# ./djangoapp/commerce/api/views/admin_catalog.py
 from __future__ import annotations
 
 from django.db import transaction
+from PIL import Image
 from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
+from rest_framework.pagination import PageNumberPagination
 from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.response import Response
 
@@ -33,9 +35,15 @@ from djangoapp.commerce.models import (
 from djangoapp.commerce.services.gcs_upload import upload_file_to_gcs
 
 
+class AdminDefaultPagination(PageNumberPagination):
+    page_size = 25
+    page_size_query_param = "page_size"
+    max_page_size = 100
+
 class AdminBaseViewSet(viewsets.ModelViewSet):
     permission_classes = [IsAccessRestricted]
     filter_backends = [filters.SearchFilter, filters.OrderingFilter]
+    pagination_class = AdminDefaultPagination
     search_fields: list[str] = []
     ordering_fields: list[str] = ["pk"]
     ordering = ["-pk"]
@@ -61,21 +69,54 @@ class AdminProductViewSet(AdminBaseViewSet):
         parser_classes=[MultiPartParser, FormParser],
     )
     def upload_image(self, request, pk: str | None = None):
-        
-        product = self.get_object()  # pyright: ignore[reportUnboundVariable]        
+        product = self.get_object()  # pyright: ignore[reportUnboundVariable]
 
         file_obj = request.FILES.get("file")
         if not file_obj:
             return Response({"detail": "Missing file"}, status=status.HTTP_400_BAD_REQUEST)
 
+        content_type = getattr(file_obj, "content_type", "") or ""
+        if not content_type.startswith("image/"):
+            return Response({"detail": "File must be an image"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # English comment: Optional size limit (5MB).
+        max_bytes = 5 * 1024 * 1024
+        if getattr(file_obj, "size", 0) > max_bytes:
+            return Response({"detail": "Image too large (max 5MB)"}, status=status.HTTP_400_BAD_REQUEST)
+
+        # NEW: validate dimensions (defensive against huge images).
+        max_w, max_h = 4096, 4096
+        try:
+            # English comment: Pillow may read from the file stream; always rewind after.
+            im = Image.open(file_obj)
+            w, h = im.size
+            if w > max_w or h > max_h:
+                return Response(
+                    {"detail": f"Image dimensions too large (max {max_w}x{max_h})."},
+                    status=status.HTTP_400_BAD_REQUEST,
+                )
+        except Exception:
+            return Response({"detail": "Invalid image file."}, status=status.HTTP_400_BAD_REQUEST)
+        finally:
+            try:
+                file_obj.seek(0)
+            except Exception:
+                pass
+
         is_primary = str(request.data.get("is_primary", "false")).lower() in ("1", "true", "yes", "on")
         order = int(request.data.get("order", 0) or 0)
 
-        result = upload_file_to_gcs(
-            file_obj=file_obj,
-            content_type=getattr(file_obj, "content_type", "application/octet-stream"),
-            folder=f"products/{product.id}",
-        )
+        try:
+            result = upload_file_to_gcs(
+                file_obj=file_obj,
+                content_type=content_type or "application/octet-stream",
+                folder=f"products/{product.id}",
+            )
+        except Exception as e:
+            return Response(
+                {"detail": f"GCS upload failed: {str(e)}"},
+                status=status.HTTP_503_SERVICE_UNAVAILABLE,
+            )
 
         with transaction.atomic():
             if is_primary:
@@ -90,6 +131,20 @@ class AdminProductViewSet(AdminBaseViewSet):
             )
 
         return Response(AdminProductImageSerializer(img).data, status=status.HTTP_201_CREATED)
+
+    @action(
+        detail=True,
+        methods=["delete"],
+        url_path=r"images/(?P<image_id>\d+)",
+    )
+    def delete_image(self, request, pk: str | None = None, image_id: str | None = None):
+        product = self.get_object()  # pyright: ignore[reportUnboundVariable]
+
+        deleted, _ = ProductImage.objects.filter(product=product, pk=image_id).delete()
+        if not deleted:
+            return Response({"detail": "Image not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class AdminIngredientViewSet(AdminBaseViewSet):
@@ -129,6 +184,11 @@ class AdminAddOnGroupViewSet(AdminBaseViewSet):
 
 class AdminAddOnOptionViewSet(AdminBaseViewSet):
     serializer_class = AdminAddOnOptionSerializer
-    queryset = AddOnOption.objects.select_related("group", "ingredient", "group__product").all().order_by("group_id", "pk")
+    queryset = (
+        AddOnOption.objects
+        .select_related("group", "ingredient", "group__product", "fiscal_product")
+        .all()
+        .order_by("group_id", "pk")
+    )
     search_fields = ["group__name", "ingredient__name", "group__product__sku", "group__product__name"]
     ordering_fields = ["pk", "price", "is_active", "created_at", "group"]

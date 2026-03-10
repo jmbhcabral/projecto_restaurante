@@ -6,15 +6,17 @@ from rest_framework.permissions import BasePermission
 
 class IsCartOwner(BasePermission):
     """
-    - For authenticated users: cart.user must match
-    - For anonymous users: cart.session_key must match session
+    Verifica se o usuário é o proprietário do carrinho.
+    Autenticado: cart.user deve corresponder ao usuário
+    Anônimo: cart.session_key deve corresponder à sessão
     """
-
     def has_object_permission(self, request, view, obj) -> bool:
         if getattr(obj, "user_id", None) and request.user.is_authenticated:
             return obj.user_id == request.user.id
 
-        # Anonymous cart ownership via session_key
+        if not request.session.session_key:
+            request.session.save()
+
         session_key = request.session.session_key or ""
         return bool(obj.session_key) and obj.session_key == session_key
 

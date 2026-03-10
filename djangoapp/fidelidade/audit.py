@@ -1,11 +1,11 @@
 # fidelidade/audit.py
 from django.db.models import Sum
 
-from djangoapp.fidelidade.models import (
+from djangoapp.fidelidade.models.legacy_models import (
     ComprasFidelidade,
-    MovimentoPontos,
     OfertasFidelidade,
 )
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
 
 
 def saldo_old_system(utilizador, fidelidade=None):

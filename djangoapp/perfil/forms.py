@@ -8,7 +8,7 @@ from django.contrib.auth import get_user_model
 from django.utils import timezone
 from django.utils.safestring import mark_safe
 
-from djangoapp.fidelidade.models import RespostaFidelidade
+from djangoapp.fidelidade.models.legacy_models import RespostaFidelidade
 from djangoapp.perfil.models import Perfil
 
 User = get_user_model()

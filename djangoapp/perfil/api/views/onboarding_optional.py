@@ -6,13 +6,14 @@ from rest_framework import permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from djangoapp.fidelidade.services.profile_rewards import (
-    try_award_profile_completed_bonus,
-)
+from djangoapp.fidelidade.constants import PROFILE_COMPLETED_BONUS
 from djangoapp.perfil.models import Perfil
 from djangoapp.perfil.services.onboarding_optional import (
     calc_optional_progress,
     optional_fields_state,
+)
+from djangoapp.perfil.services.onboarding_optional_award import (
+    ensure_optional_onboarding_completed_and_rewarded,
 )
 
 
@@ -24,7 +25,6 @@ class OnboardingOptionalCompleteApiView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def post(self, request):
-
         with transaction.atomic():
             perfil = (
                 Perfil.objects
@@ -39,6 +39,11 @@ class OnboardingOptionalCompleteApiView(APIView):
 
             # English comment: if not complete, block reward claim
             if missing:
+                print("Onboarding optional complete API view: Is missing.")
+                print("Onboarding opcional incompleto.")
+                print("missing: ", missing)
+                print("progress: ", progress)
+                print("onboarding_optional_completed: ", perfil.onboarding_optional_completed)
                 return Response(
                     {
                         "detail": "Onboarding opcional incompleto.",
@@ -49,36 +54,26 @@ class OnboardingOptionalCompleteApiView(APIView):
                     status=status.HTTP_409_CONFLICT,
                 )
 
-            # English comment: idempotent behavior (already completed/claimed)
-            if perfil.onboarding_optional_completed:
-                return Response(
-                    {
-                        "onboarding_optional_completed": True,
-                        "optional_progress": 100,
-                        "reward": {
-                            "awarded": False,
-                            "points": 1,
-                            "code": "onboarding_optional_completed",
-                        },
-                    },
-                    status=status.HTTP_200_OK,
-                )
+            result = ensure_optional_onboarding_completed_and_rewarded(
+                perfil_id=perfil.id,
+                reward_points_milli=1000,
+            )
 
-            # Mark optional onboarding as completed
-            perfil.onboarding_optional_completed = True
-            perfil.save(update_fields=["onboarding_optional_completed"])
-
-            # English comment: award points once after successful completion
-            try_award_profile_completed_bonus(perfil.id, pontos=1)
+            print("Onboarding optional complete API view: Is complete.")
+            print("Onboarding opcional completo.")
+            print("result: ", result)
+            print("awarded_now: ", result.awarded_now)
+            print("reward_points_milli: ", result.reward_points_milli)
+            print("code: ", result.reward_code)
 
         return Response(
             {
                 "onboarding_optional_completed": True,
                 "optional_progress": 100,
                 "reward": {
-                    "awarded": True,
-                    "points": 1,
-                    "code": "onboarding_optional_completed",
+                    "awarded": bool(result.awarded_now),
+                    "points_milli": int(result.reward_points_milli) if result.awarded_now else 0,
+                    "code": PROFILE_COMPLETED_BONUS,
                 },
             },
             status=status.HTTP_200_OK,

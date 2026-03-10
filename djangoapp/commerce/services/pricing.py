@@ -52,16 +52,12 @@ def calc_cart_item_unit_price(item: CartItem) -> Decimal:
     - Add-ons increase price (option.price * quantity)
     - Combo selections increase price (option.price_delta * quantity)
     """
-    price = item.product.base_price
+    price = item.unit_price
 
-    # Add-ons
     for a in _iter_item_addons(item):
-        # If option was prefetched via items__addons__option, this is zero extra queries.
         price += (a.option.price * a.quantity)
 
-    # Combo selections
     for s in _iter_item_combo_selections(item):
-        # If option was prefetched via items__combo_selections__option, this is zero extra queries.
         price += (s.option.price_delta * s.quantity)
 
     return price

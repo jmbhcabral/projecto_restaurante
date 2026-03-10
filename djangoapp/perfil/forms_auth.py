@@ -9,7 +9,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.utils import timezone
 
-from djangoapp.fidelidade.models import RespostaFidelidade
+from djangoapp.fidelidade.models.legacy_models import RespostaFidelidade
 from djangoapp.perfil.models import Perfil
 
 User = get_user_model()

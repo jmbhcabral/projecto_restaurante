@@ -1,4 +1,4 @@
-# djangoapp/commerce/api/views/catalog.py
+# ./djangoapp/commerce/api/views/catalog.py
 from __future__ import annotations
 
 from django.db.models import Q, QuerySet
@@ -13,11 +13,8 @@ from djangoapp.commerce.models import Category, Product
 
 
 class CategoryViewSet(viewsets.ReadOnlyModelViewSet):
-    """
-    Public read-only categories.
-    """
     serializer_class = CategorySerializer
-    queryset = Category.objects.all().order_by("name")
+    queryset = Category.objects.select_related("parent").all().order_by("parent_id", "name")
 
 
 class ProductViewSet(viewsets.ReadOnlyModelViewSet):
@@ -37,7 +34,13 @@ class ProductViewSet(viewsets.ReadOnlyModelViewSet):
         return ProductListSerializer
 
     def get_queryset(self) -> QuerySet[Product]:
-        qs = Product.objects.select_related("category").order_by("name")
+        qs = (
+            Product.objects
+            .select_related("category")
+            # English comment: Needed to show product composition + images without N+1.
+            .prefetch_related("default_ingredients__ingredient", "images")
+            .order_by("name")
+        )
         params = self.request.GET
 
         # English comments: default to only sellable + active products

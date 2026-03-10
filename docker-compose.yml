@@ -12,11 +12,13 @@ services:
       - .:/app
       - ./data/web/static:/data/web/static/
       - ./data/web/media:/data/web/media/
+      - ./secrets/gcp-sa.json:/run/secrets/gcp-sa.json:ro
     env_file:
       - ./dotenv_files/.env.docker
     environment:
       - PYTHONPATH=/app
       - DJANGO_SETTINGS_MODULE=djangoapp.project.settings
+      - GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcp-sa.json
     depends_on:
       - psql
       - redis
@@ -33,11 +35,13 @@ services:
       - .:/app
       - ./data/web/static:/data/web/static/
       - ./data/web/media:/data/web/media/
+      - ./secrets/gcp-sa.json:/run/secrets/gcp-sa.json:ro
     env_file:
       - ./dotenv_files/.env.docker
     environment:
       - PYTHONPATH=/app
       - DJANGO_SETTINGS_MODULE=djangoapp.project.settings
+      - GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcp-sa.json
     depends_on:
       - psql
       - redis
@@ -46,7 +50,7 @@ services:
     container_name: celery_beat
     build:
       context: .
-    command: /venv/bin/celery -A djangoapp.project beat -l info
+    command: /venv/bin/celery -A djangoapp.project beat -l info -s /tmp/celerybeat-schedule
     stdin_open: true
     tty: true
     working_dir: /app/djangoapp
@@ -54,11 +58,13 @@ services:
       - .:/app
       - ./data/web/static:/data/web/static/
       - ./data/web/media:/data/web/media/
+      - ./secrets/gcp-sa.json:/run/secrets/gcp-sa.json:ro
     env_file:
       - ./dotenv_files/.env.docker
     environment:
       - PYTHONPATH=/app
       - DJANGO_SETTINGS_MODULE=djangoapp.project.settings
+      - GOOGLE_APPLICATION_CREDENTIALS=/run/secrets/gcp-sa.json
     depends_on:
       - psql
       - redis

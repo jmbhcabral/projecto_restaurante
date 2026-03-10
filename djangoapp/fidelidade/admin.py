@@ -1,24 +1,27 @@
+
+from .admin_loyalty import *  # noqa
 from django.contrib import admin
 
-from djangoapp.fidelidade.models import (
+from djangoapp.fidelidade.models.legacy_models import (
     ComprasFidelidade,
     Fidelidade,
-    MovimentoPontos,
-    NotificacaoAutomatica,
     OfertasFidelidade,
     Perguntas,
     ProdutoFidelidadeIndividual,
     RespostaFidelidade,
     Respostas,
 )
+from djangoapp.fidelidade.models.fidelidade_audit_read import FidelidadeAuditRead
+from djangoapp.fidelidade.models.movimento_pontos import MovimentoPontos
+from djangoapp.fidelidade.models.notificacao_automatica import NotificacaoAutomatica
 
 
 @admin.register(Fidelidade)
 class FidelidadeAdmin(admin.ModelAdmin):
-    list_display = ('nome', 'desconto', 'ementa')
-    search_fields = ('nome', 'desconto', 'ementa__nome')
-    list_filter = ('nome', 'desconto', 'ementa__nome')
-    ordering = ('nome', 'desconto', 'ementa__nome')
+    list_display = ('id', 'nome', 'desconto', 'ementa')
+    search_fields = ('id', 'nome', 'desconto', 'ementa__nome')
+    list_filter = ('id', 'nome', 'desconto', 'ementa__nome')
+    ordering = ('id', 'nome', 'desconto', 'ementa__nome')
 
 
 @admin.register(ProdutoFidelidadeIndividual)
@@ -77,10 +80,18 @@ class OfertasFidelidadeAdmin(admin.ModelAdmin):
 
 @admin.register(MovimentoPontos)
 class MovimentoPontosAdmin(admin.ModelAdmin):
-    list_display = ('id', 'utilizador', 'fidelidade', 'tipo', 'status', 'pontos', 'criado_em')
-    search_fields = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'criado_em')
-    list_filter = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'criado_em')
-    ordering = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'criado_em')
+    list_display = ('id', 'utilizador', 'fidelidade', 'tipo', 'status', 'pontos', 'source', 'executed_by', 'is_legacy', 'criado_em')
+    search_fields = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'source', 'executed_by', 'is_legacy', 'criado_em')
+    list_filter = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'source', 'executed_by', 'is_legacy', 'criado_em')
+    ordering = ('id', 'utilizador__username', 'fidelidade__nome', 'tipo', 'status', 'pontos', 'source', 'executed_by', 'is_legacy', 'criado_em')
+
+
+@admin.register(FidelidadeAuditRead)
+class FidelidadeAuditReadAdmin(admin.ModelAdmin):
+    list_display = ('id', 'actor', 'target_user', 'action', 'ip', 'user_agent', 'query', 'created_at')
+    search_fields = ('id', 'actor__username', 'target_user__username', 'action', 'ip', 'user_agent', 'query', 'created_at')
+    list_filter = ('id', 'actor__username', 'target_user__username', 'action', 'ip', 'user_agent', 'query', 'created_at')
+    ordering = ('id', 'actor__username', 'target_user__username', 'action', 'ip', 'user_agent', 'query', 'created_at')
 
 @admin.register(Perguntas)
 class PerguntasAdmin(admin.ModelAdmin):

@@ -1,43 +1,53 @@
-# djangoapp/commerce/services/gcs_upload.py
-import uuid
-from dataclasses import dataclass
-from typing import Optional
+# ./djangoapp/commerce/services/gcs_upload.py
+from __future__ import annotations
 
-from django.conf import settings
+import os
+from dataclasses import dataclass
+
 from google.cloud import storage
+from google.oauth2 import service_account
 
 
 @dataclass(frozen=True)
 class GcsUploadResult:
     gcs_path: str
-    public_url: Optional[str]
+    public_url: str
+
+
+def _get_required_env(name: str) -> str:
+    v = (os.getenv(name) or "").strip()
+    if not v:
+        raise RuntimeError(f"Missing required env var: {name}")
+    return v
+
+
+def _build_storage_client() -> storage.Client:
+    # English comment: Prefer explicit service-account credentials in containers.
+    project = os.getenv("GOOGLE_CLOUD_PROJECT") or os.getenv("GCP_PROJECT") or ""
+    cred_path = (os.getenv("GOOGLE_APPLICATION_CREDENTIALS") or "").strip()
+
+    if cred_path:
+        credentials = service_account.Credentials.from_service_account_file(cred_path)
+        return storage.Client(project=project or credentials.project_id, credentials=credentials)
+
+    # English comment: Fallback to ADC (works on GCE/GKE with metadata server).
+    return storage.Client(project=project or None)
 
 
 def upload_file_to_gcs(*, file_obj, content_type: str, folder: str) -> GcsUploadResult:
-    bucket_name = getattr(settings, "GCS_BUCKET_NAME", "")
-    if not bucket_name:
-        raise ValueError("GCS_BUCKET_NAME is not configured")
+    bucket_name = _get_required_env("GCS_BUCKET_NAME")
 
-    client = storage.Client()
+    client = _build_storage_client()
     bucket = client.bucket(bucket_name)
 
-    ext = "bin"
-    if getattr(file_obj, "name", None) and "." in file_obj.name:
-        ext = file_obj.name.rsplit(".", 1)[-1].lower()
+    filename = getattr(file_obj, "name", "upload.bin")
+    filename = filename.replace("\\", "/").split("/")[-1]
+    blob_path = f"{folder}/{filename}"
 
-    filename = f"{uuid.uuid4().hex}.{ext}"
-    gcs_path = f"{folder}/{filename}"
-
-    blob = bucket.blob(gcs_path)
-
-    try:
-        file_obj.seek(0)
-    except Exception:
-        pass
-
+    blob = bucket.blob(blob_path)
     blob.upload_from_file(file_obj, content_type=content_type)
 
-    base = getattr(settings, "GCS_PUBLIC_BASE_URL", "")
-    public_url = f"{base}/{gcs_path}" if base else None
+    # English comment: If you serve via CDN, you might store a public_url separately.
+    public_url = blob.public_url
 
-    return GcsUploadResult(gcs_path=gcs_path, public_url=public_url)
+    return GcsUploadResult(gcs_path=blob_path, public_url=public_url)

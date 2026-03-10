@@ -9,12 +9,12 @@ from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 
-from djangoapp.fidelidade.services.profile_rewards import (
-    try_award_profile_completed_bonus,
-)
 from djangoapp.perfil.errors import CommonErrorCode, DomainError
 from djangoapp.perfil.models import Perfil
-from djangoapp.perfil.services.onboarding_optional import optional_fields_state
+from djangoapp.perfil.services.onboarding_optional_award import (
+    OptionalOnboardingAwardResult,
+    ensure_optional_onboarding_completed_and_rewarded,
+)
 from djangoapp.perfil.services.perfil_service import (
     ensure_perfil_business_defaults,
     refresh_address_capabilities,
@@ -28,6 +28,7 @@ User = get_user_model()
 class ProfileMeUpdateResult:
     user_updated: list[str]
     perfil_updated: list[str]
+    optional_onboarding: OptionalOnboardingAwardResult | None
 
 
 def _validate_birthdate_change_rule(perfil: Perfil, new_date) -> None:
@@ -70,11 +71,11 @@ def update_me_profile(*, user: User, payload: dict[str, Any]) -> ProfileMeUpdate
     payload: {"user": {...}, "perfil": {...}}
     """
     perfil = (
-        Perfil.objects
-        .select_for_update()
+        Perfil.objects.select_for_update()
         .filter(usuario=user)
         .first()
     )
+
     if not perfil:
         raise DomainError(
             code=CommonErrorCode.NOT_FOUND,
@@ -156,41 +157,38 @@ def update_me_profile(*, user: User, payload: dict[str, Any]) -> ProfileMeUpdate
     refresh_address_capabilities(perfil)
 
     # -------------------------
-    # Optional onboarding auto-complete (backend source of truth)
+    # Optional onboarding: complete + award (event-style)
     # -------------------------
-    if user_updated or perfil_updated:
-        # Ensure we evaluate completion with the final persisted values
+    optional_result: OptionalOnboardingAwardResult | None = None
+
+    # English comment: Only attempt when relevant fields changed to avoid extra locks/work.
+    relevant_for_optional = bool(
+        user_updated.intersection({"first_name", "last_name"})
+        or perfil_updated.intersection({"telemovel", "data_nascimento"})
+    )
+
+    if relevant_for_optional:
+        # Ensure we evaluate completion using final persisted values
         perfil.refresh_from_db(fields=[
             "telemovel",
             "data_nascimento",
             "onboarding_optional_completed",
-            "tipo_fidelidade",
         ])
         perfil.usuario.refresh_from_db(fields=["first_name", "last_name"])
 
-        maybe_complete_optional_onboarding(perfil)
+        optional_result = ensure_optional_onboarding_completed_and_rewarded(
+            perfil_id=perfil.id,
+            reward_points_milli=1000,
+        )
+    print("update_me_profile: ")
+    print("optional_result: ", optional_result)
+    print("optional_result.awarded_now: ", optional_result.awarded_now)
+    print("optional_result.reward_points_milli: ", optional_result.reward_points_milli)
+    print("optional_result.reward_code: ", optional_result.reward_code)
+    print("optional_result.completed: ", optional_result.completed)
 
     return ProfileMeUpdateResult(
         user_updated=sorted(user_updated),
         perfil_updated=sorted(perfil_updated),
+        optional_onboarding=optional_result,
     )
-
-
-def maybe_complete_optional_onboarding(perfil: Perfil) -> bool:
-    """
-    Returns True if it marked onboarding_optional_completed now.
-    Awarding points is idempotent inside try_award_profile_completed_bonus().
-    """
-    if perfil.onboarding_optional_completed:
-        return False
-
-    fields = optional_fields_state(perfil)
-    missing = [k for k, ok in fields.items() if not ok]
-    if missing:
-        return False
-
-    perfil.onboarding_optional_completed = True
-    perfil.save(update_fields=["onboarding_optional_completed"])
-
-    try_award_profile_completed_bonus(perfil.id, pontos=1)
-    return True
